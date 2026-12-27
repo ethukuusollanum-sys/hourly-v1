@@ -2,12 +2,13 @@ import { useState, useMemo, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
-import { getSlots, getBreakSlots, getToday, localDateString, isBreakActivity, getDaySchedule, DAYS, H, M, esc, timeToMin, weekStart as wsFn } from '../lib/helpers'
+import { getSlots, getBreakSlots, getToday, localDateString, isBreakActivity, getDaySchedule, DAYS, H, M, esc, timeToMin, weekStart as wsFn, durationMins } from '../lib/helpers'
 import SummaryCard from '../components/SummaryCard'
+import CatIcon from '../components/CatIcon'
 import { Download, ChevronLeft, ChevronRight, Share2, Calendar, ListChecks, ArrowRight, ChevronDown } from 'lucide-react'
 
 export default function WeeklyReport({ profile }) {
-  const { myActivities: activities } = useActivities()
+  const { myActivities: activities, loading } = useActivities()
   const { toast } = useToast()
   const navigate = useNavigate()
   const categories = profile?.categories || []
@@ -55,27 +56,33 @@ export default function WeeklyReport({ profile }) {
   [weekRange, workingDays, settings?.dayOverrides])
 
   const scheduledBreakInfo = useMemo(() => {
-    const allDaySlots = getSlots(workStart, workEnd)
-    const dailyBreakData = getBreakSlots({ breakSlots: breakConfigs }, allDaySlots)
-    const minsPerDay = dailyBreakData.reduce((s, b) => s + (b.duration || 0), 0)
-    const maxBreak = breakConfigs.length
-      ? Math.max(...breakConfigs.map(b => timeToMin(b.end) - timeToMin(b.start)))
-      : 0
-    return { minsPerDay, sessionsPerDay: breakConfigs.length, maxBreak }
-  }, [breakConfigs, workStart, workEnd])
+    // Per-date effective schedule: skipped/edited breaks and leave/holiday
+    // days contribute their real scheduled minutes, not the usual day's.
+    let totalMins = 0
+    let maxBreak = 0
+    for (const d of workingDaysInWeek) {
+      const sched = getDaySchedule(settings, d)
+      const data = getBreakSlots({ breakSlots: sched.breakSlots }, getSlots(sched.workStart, sched.workEnd))
+      totalMins += data.reduce((s, b) => s + (b.duration || 0), 0)
+      for (const b of sched.breakSlots) {
+        maxBreak = Math.max(maxBreak, timeToMin(b.end) - timeToMin(b.start))
+      }
+    }
+    return { totalMins, sessionsPerDay: breakConfigs.length, maxBreak }
+  }, [breakConfigs, workingDaysInWeek, settings?.dayOverrides])
 
   const stats = useMemo(() => {
     // Breaks are counted from logged rows only. Scheduled breaks are already
     // materialised as is_break rows by useBreakSync, so adding the schedule
     // again would double-count them and inflate empty/future weeks.
     const loggedWork = wa.filter(a => !isBreakActivity(a, categories))
-      .reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
+      .reduce((s, a) => s + durationMins(a), 0)
     const loggedBreaks = wa.filter(a => isBreakActivity(a, categories) && getDaySchedule(settings, a.date).isWorkingDay)
-      .reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
+      .reduce((s, a) => s + durationMins(a), 0)
     const loggedBreakSessions = wa.filter(a => isBreakActivity(a, categories) && getDaySchedule(settings, a.date).isWorkingDay).length
 
     const workingDayCount = workingDaysInWeek.length
-    const schedMins = scheduledBreakInfo.minsPerDay * workingDayCount
+    const schedMins = scheduledBreakInfo.totalMins
 
     const totalBreaks = loggedBreaks
     const totalTracked = loggedWork + totalBreaks
@@ -83,29 +90,30 @@ export default function WeeklyReport({ profile }) {
 
     const workSessions = wa.filter(a => !isBreakActivity(a, categories)).length
     const breakSessions = loggedBreakSessions
-    const activeDays = new Set(wa.map(a => a.date)).size
+    const activeDays = workingDaysInWeek.filter(d => wa.some(a => a.date === d && !a.is_break)).length
 
     const dayMins = workingDaysInWeek.map(d =>
-      wa.filter(a => a.date === d).reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
+      wa.filter(a => a.date === d).reduce((s, a) => s + durationMins(a), 0)
     )
     const maxDay = Math.max(...dayMins, 0)
-    const minDay = activeDays > 0 ? Math.min(...dayMins.filter(x => x > 0), 0) : 0
+    const positiveDayMins = dayMins.filter(x => x > 0)
+    const minDay = positiveDayMins.length ? Math.min(...positiveDayMins) : 0
     const maxDayIdx = dayMins.indexOf(maxDay)
     const minDayIdx = activeDays > 0 ? dayMins.indexOf(minDay) : -1
     const offDays = weekRange.length - workingDayCount
 
     const sessionDurs = wa
       .filter(a => !isBreakActivity(a, categories))
-      .map(a => parseInt(a.duration) || 60)
+      .map(a => durationMins(a))
     const breakDurs = wa
       .filter(a => isBreakActivity(a, categories))
-      .map(a => parseInt(a.duration) || 60)
+      .map(a => durationMins(a))
 
     const longestWork = sessionDurs.length ? Math.max(...sessionDurs) : 0
     const longestBreak = breakDurs.length ? Math.max(...breakDurs) : 0
 
     const taskCount = {}
-    wa.forEach(a => { taskCount[a.name] = (taskCount[a.name] || 0) + 1 })
+    wa.filter(a => !a.is_break).forEach(a => { taskCount[a.name] = (taskCount[a.name] || 0) + 1 })
     const mostFreq = Object.entries(taskCount).sort((a, b) => b[1] - a[1])[0]
 
     return {
@@ -127,12 +135,16 @@ export default function WeeklyReport({ profile }) {
   const catMap = useMemo(() => {
     const m = {}
     wa.forEach(a => {
-      m[a.category] = (m[a.category] || 0) + (parseInt(a.duration) || 60)
+      if (a.is_break && !getDaySchedule(settings, a.date).isWorkingDay) return
+      m[a.category] = (m[a.category] || 0) + durationMins(a)
     })
     return m
   }, [wa, scheduledBreakInfo, workingDaysInWeek])
 
-  const slots = getSlots(profile?.settings?.workStart || '09:00', profile?.settings?.workEnd || '18:00')
+  const slots = [...new Set([
+    ...getSlots(workStart, workEnd),
+    ...wa.map(a => a.slot).filter(Boolean),
+  ])].sort((a, b) => timeToMin(a.split(' - ')[0]) - timeToMin(b.split(' - ')[0]))
 
   function getCat(id) {
     return categories.find(c => c.id === id) || { id, name: id, icon: 'star', color: '#3b82f6' }
@@ -140,17 +152,26 @@ export default function WeeklyReport({ profile }) {
 
   async function handleShare() {
     const text = `Weekly Report (${weekLabel})\nWork: ${H(stats.work)}h ${M(stats.work)}m | Break: ${H(stats.breaks)}h ${M(stats.breaks)}m\nFocus Score: ${stats.focusScore}% | Activities: ${wa.length}\nLogged by Hourly Tracker`
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Weekly Report', text })
+      } catch (e) {
+        if (e?.name !== 'AbortError') toast('Could not share report', 'er')
+      }
+      return
+    }
     try {
-      await navigator.share({ title: 'Weekly Report', text })
-    } catch {
       await navigator.clipboard.writeText(text)
       toast('Report copied to clipboard', 'inf')
+    } catch {
+      toast('Could not copy report', 'er')
     }
   }
 
   function handleExport() {
     // Export the week being viewed, not today.
     if (window.__openExport) window.__openExport({ from: weekRange[0], to: weekRange[6] })
+    else toast('Export is still loading — try again in a moment', 'inf')
   }
 
   return (
@@ -197,7 +218,9 @@ export default function WeeklyReport({ profile }) {
         )}
       </div>
 
-      {wa.length === 0 ? (
+      {loading && !activities.length ? (
+        <div className="card m4" style={{ padding: 32, textAlign: 'center', color: 'var(--tx3)', fontSize: 13 }}>Loading…</div>
+      ) : wa.length === 0 ? (
         <div className="card m4" style={{ padding: 40, textAlign: 'center' }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--tx)', marginBottom: 6 }}>No logs this week</div>
           <div style={{ fontSize: 12.5, color: 'var(--tx2)', marginBottom: 16 }}>
@@ -364,7 +387,7 @@ export default function WeeklyReport({ profile }) {
             return (
               <div key={cat}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
-                  <span style={{ color: col, fontWeight: 600 }}>{c.icon} {cat}</span>
+                  <span style={{ color: col, fontWeight: 600 }}><CatIcon icon={c.icon} size={12} /> {cat}</span>
                   <span style={{ fontFamily: 'var(--mo)', color: 'var(--tx2)' }}>
                     {H(min)}h {M(min)}m · {stats.total > 0 ? Math.round((min / stats.total) * 100) : 0}%
                   </span>
@@ -408,7 +431,7 @@ export default function WeeklyReport({ profile }) {
                   </td>
                   {weekRange.map(d => {
                     const sm = activities.filter(a => a.date === d && a.slot === slot)
-                      .reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
+                      .reduce((s, a) => s + durationMins(a), 0)
                     const alpha = sm > 0 ? Math.min(0.9, 0.15 + sm / 120 * 0.75) : 0.06
                     return (
                       <td key={d} style={{ padding: 2 }}>
@@ -438,7 +461,7 @@ export default function WeeklyReport({ profile }) {
         <div style={{ padding: '10px 18px' }}>
           {stats.mostFreq ? (
             Object.entries(
-              wa.reduce((acc, a) => {
+              wa.filter(a => !a.is_break).reduce((acc, a) => {
                 acc[a.name] = (acc[a.name] || 0) + 1
                 return acc
               }, {})

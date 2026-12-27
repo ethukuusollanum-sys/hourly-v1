@@ -15,9 +15,9 @@ function createImage(url) {
   })
 }
 
-function getCroppedImg(imageSrc, pixelCrop, rotation = 0) {
-  return new Promise(async (resolve, reject) => {
-    const image = await createImage(imageSrc)
+function getCroppedImg(imageSrc, pixelCrop, shape = 'round') {
+  return new Promise((resolve, reject) => {
+    createImage(imageSrc).then(image => {
     const canvas = document.createElement('canvas')
     const ctx = canvas.getContext('2d')
 
@@ -25,9 +25,11 @@ function getCroppedImg(imageSrc, pixelCrop, rotation = 0) {
     canvas.width = size
     canvas.height = size
 
-    ctx.beginPath()
-    ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2)
-    ctx.clip()
+    if (shape === 'round') {
+      ctx.beginPath()
+      ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2)
+      ctx.clip()
+    }
 
     const sx = pixelCrop.x * (image.naturalWidth / image.width)
     const sy = pixelCrop.y * (image.naturalHeight / image.height)
@@ -35,7 +37,8 @@ function getCroppedImg(imageSrc, pixelCrop, rotation = 0) {
     const sh = pixelCrop.height * (image.naturalHeight / image.height)
 
     ctx.drawImage(image, Math.max(0, sx), Math.max(0, sy), Math.max(1, sw), Math.max(1, sh), 0, 0, size, size)
-    canvas.toBlob(blob => resolve(blob), 'image/png')
+    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Crop failed')), 'image/png')
+    }).catch(reject)
   })
 }
 
@@ -60,8 +63,10 @@ export default function CropModal({ profile, onUpdate }) {
     setZoom(1)
     setCropShape('round')
     setPreview(null)
+    setImgSrc('')
     const reader = new FileReader()
     reader.onload = e => setImgSrc(e.target.result)
+    reader.onerror = () => { toast('Could not read that image', 'er'); setOpen(false) }
     reader.readAsDataURL(f)
     setOpen(true)
     input.value = ''
@@ -85,7 +90,7 @@ export default function CropModal({ profile, onUpdate }) {
     if (!imgSrc || !cropPixels) return
     setPreview('loading')
     try {
-      const blob = await getCroppedImg(imgSrc, cropPixels)
+      const blob = await getCroppedImg(imgSrc, cropPixels, cropShape)
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
       previewUrlRef.current = URL.createObjectURL(blob)
       setPreview(previewUrlRef.current)
@@ -97,23 +102,30 @@ export default function CropModal({ profile, onUpdate }) {
 
   async function handleUpload() {
     if (!preview || preview === 'loading' || !file) return
+    // Capture the blob before closing (close revokes the preview URL).
+    let blob
+    try {
+      blob = await fetch(preview).then(r => r.blob())
+    } catch {
+      toast('Upload failed: could not read cropped photo', 'er')
+      return
+    }
     setOpen(false)
     toast('Uploading photo…', 'inf')
-
     try {
-      const blob = await fetch(preview).then(r => r.blob())
-      const ext = file.name.split('.').pop() || 'png'
-      const filePath = `${user.id}.${ext}`
+      // getCroppedImg always produces a PNG blob, whatever the source file.
+      const filePath = `${user.id}.png`
       const { error: uploadError } = await supabase.storage
         .from('Avatar')
-        .upload(filePath, blob, { upsert: true, contentType: `image/${ext}` })
+        .upload(filePath, blob, { upsert: true, contentType: 'image/png' })
       if (uploadError) throw uploadError
 
       const { data: { publicUrl } } = supabase.storage
         .from('Avatar')
         .getPublicUrl(filePath)
 
-      await onUpdate({ photo_url: publicUrl + '?cb=' + Date.now() })
+      const result = await onUpdate({ photo_url: publicUrl + '?cb=' + Date.now() })
+      if (result?.error) throw result.error
       toast('Profile photo updated! ✓', 'ok')
     } catch (err) {
       const msg = err?.message || err?.error || 'Unknown error'
@@ -122,9 +134,10 @@ export default function CropModal({ profile, onUpdate }) {
     }
   }
 
-  if (typeof window !== 'undefined') {
+  useEffect(() => {
     window.__cropModal = { open: openModal, close: () => setOpen(false) }
-  }
+    return () => { delete window.__cropModal }
+  })
 
   if (!open) return null
 

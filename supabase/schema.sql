@@ -1,5 +1,8 @@
 -- Hourly Tracker - Supabase Schema
--- Run this in the Supabase SQL Editor
+-- Run this in the Supabase SQL Editor. Safe to re-run (idempotent).
+-- NOTE: editing this file does not change the live database — someone with
+-- Supabase access must run it. In particular the work_start column below is
+-- required for log start times to persist.
 
 -- 1. Profiles table (extends auth.users)
 CREATE TABLE IF NOT EXISTS profiles (
@@ -40,6 +43,16 @@ CREATE INDEX IF NOT EXISTS idx_activities_date ON activities(date);
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE activities ENABLE ROW LEVEL SECURITY;
 
+-- Helper: current user's team, SECURITY DEFINER so RLS policies do not
+-- recursively query profiles from within a profiles policy.
+CREATE OR REPLACE FUNCTION public.current_team()
+RETURNS TEXT
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT NULLIF(settings->>'team', '') FROM public.profiles WHERE id = auth.uid()
+$$;
+
 -- 4. Profiles policies
 DROP POLICY IF EXISTS "Users can view own profile" ON profiles;
 CREATE POLICY "Users can view own profile" ON profiles
@@ -48,14 +61,13 @@ CREATE POLICY "Users can view own profile" ON profiles
 DROP POLICY IF EXISTS "Users can view teammate profiles" ON profiles;
 CREATE POLICY "Users can view teammate profiles" ON profiles
   FOR SELECT USING (
-    settings->>'team' IN (
-      SELECT settings->>'team' FROM profiles WHERE id = auth.uid()
-    )
+    public.current_team() IS NOT NULL
+    AND settings->>'team' = public.current_team()
   );
 
 DROP POLICY IF EXISTS "Users can update own profile" ON profiles;
 CREATE POLICY "Users can update own profile" ON profiles
-  FOR UPDATE USING (auth.uid() = id);
+  FOR UPDATE USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
 
 DROP POLICY IF EXISTS "Users can insert own profile" ON profiles;
 CREATE POLICY "Users can insert own profile" ON profiles
@@ -69,10 +81,9 @@ CREATE POLICY "Users can view own activities" ON activities
 DROP POLICY IF EXISTS "Users can view teammate activities" ON activities;
 CREATE POLICY "Users can view teammate activities" ON activities
   FOR SELECT USING (
-    user_id IN (
-      SELECT id FROM profiles WHERE settings->>'team' IN (
-        SELECT settings->>'team' FROM profiles WHERE id = auth.uid()
-      )
+    public.current_team() IS NOT NULL
+    AND user_id IN (
+      SELECT id FROM profiles WHERE settings->>'team' = public.current_team()
     )
   );
 
@@ -82,7 +93,7 @@ CREATE POLICY "Users can insert own activities" ON activities
 
 DROP POLICY IF EXISTS "Users can update own activities" ON activities;
 CREATE POLICY "Users can update own activities" ON activities
-  FOR UPDATE USING (auth.uid() = user_id);
+  FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can delete own activities" ON activities;
 CREATE POLICY "Users can delete own activities" ON activities
@@ -102,9 +113,67 @@ BEGIN
   );
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION handle_new_user();
+
+-- 7. Data constraints (NOT VALID: enforce new/updated rows without failing
+--    on any legacy rows; validate later once data is clean)
+DO $$ BEGIN
+  ALTER TABLE activities ADD CONSTRAINT activities_duration_range
+    CHECK (duration IS NULL OR (duration >= 0 AND duration <= 1440)) NOT VALID;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE activities ADD CONSTRAINT activities_name_len
+    CHECK (char_length(name) BETWEEN 1 AND 200) NOT VALID;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE activities ADD CONSTRAINT activities_work_start_format
+    CHECK (work_start IS NULL OR work_start ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$') NOT VALID;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE profiles ADD CONSTRAINT profiles_settings_object
+    CHECK (settings IS NULL OR jsonb_typeof(settings) = 'object') NOT VALID;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE profiles ADD CONSTRAINT profiles_categories_array
+    CHECK (categories IS NULL OR jsonb_typeof(categories) = 'array') NOT VALID;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- 8. Profile-photo storage. The client uploads to bucket "Avatar" with
+--    file name "<user-id>.png" (see CropModal). Create that exact bucket
+--    (not "avatars") and restrict writes to the owner's own file.
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('Avatar', 'Avatar', true)
+ON CONFLICT (id) DO NOTHING;
+
+DROP POLICY IF EXISTS "Avatar photos are publicly readable" ON storage.objects;
+CREATE POLICY "Avatar photos are publicly readable" ON storage.objects
+  FOR SELECT USING (bucket_id = 'Avatar');
+
+DROP POLICY IF EXISTS "Users upload own avatar" ON storage.objects;
+CREATE POLICY "Users upload own avatar" ON storage.objects
+  FOR INSERT TO authenticated
+  WITH CHECK (bucket_id = 'Avatar' AND name = auth.uid()::text || '.png');
+
+DROP POLICY IF EXISTS "Users update own avatar" ON storage.objects;
+CREATE POLICY "Users update own avatar" ON storage.objects
+  FOR UPDATE TO authenticated
+  USING (bucket_id = 'Avatar' AND name = auth.uid()::text || '.png')
+  WITH CHECK (bucket_id = 'Avatar' AND name = auth.uid()::text || '.png');
+
+DROP POLICY IF EXISTS "Users delete own avatar" ON storage.objects;
+CREATE POLICY "Users delete own avatar" ON storage.objects
+  FOR DELETE TO authenticated
+  USING (bucket_id = 'Avatar' AND name = auth.uid()::text || '.png');
+
+-- 9. Optional, run manually after de-duplicating existing break rows:
+--    prevents duplicate scheduled-break rows per user/day/slot.
+-- DELETE FROM activities a USING activities b
+--   WHERE a.is_break AND b.is_break AND a.user_id = b.user_id
+--     AND a.date = b.date AND a.slot = b.slot AND a.ctid < b.ctid;
+-- CREATE UNIQUE INDEX IF NOT EXISTS idx_activities_unique_break
+--   ON activities (user_id, date, slot) WHERE is_break;

@@ -61,6 +61,7 @@ export default function CategoryModal({ profile, onUpdate }) {
   const [name, setName] = useState('')
   const [icon, setIcon] = useState('briefcase')
   const [color, setColor] = useState('#3b82f6')
+  const [saving, setSaving] = useState(false)
 
   const categories = profile?.categories || []
   const modalRef = useDialogFocus(open, () => setOpen(false))
@@ -75,6 +76,7 @@ export default function CategoryModal({ profile, onUpdate }) {
   function openModal(catId) {
     if (catId) {
       const cat = categories.find(c => c.id === catId)
+      if (!cat) { setEditId(null); setName(''); setIcon('briefcase'); setColor('#3b82f6') }
       if (cat) {
         setEditId(cat.id)
         setName(cat.name)
@@ -92,19 +94,25 @@ export default function CategoryModal({ profile, onUpdate }) {
   }
 
   async function save() {
+    if (saving) return
     if (!name.trim()) { toast('Category name is required', 'er'); return }
+    const duplicate = categories.some(c =>
+      c.id !== editId && c.name?.trim().toLowerCase() === name.trim().toLowerCase())
+    if (duplicate) { toast('A category with this name already exists', 'er'); return }
 
     let updated
     if (editId) {
       updated = categories.map(c => c.id === editId ? { ...c, name: name.trim(), icon: icon || 'briefcase', color } : c)
-      toast('Category updated', 'ok')
     } else {
       const id = name.replace(/\s+/g, '_').toLowerCase() + '_' + Date.now()
       updated = [...categories, { id, name: name.trim(), icon: icon || 'briefcase', color }]
-      toast('Category added', 'ok')
     }
 
-    await onUpdate({ categories: updated })
+    setSaving(true)
+    const result = await onUpdate({ categories: updated })
+    setSaving(false)
+    if (result?.error) { toast('Could not save category', 'er'); return }
+    toast(editId ? 'Category updated' : 'Category added', 'ok')
     setOpen(false)
   }
 
@@ -193,7 +201,7 @@ export default function CategoryModal({ profile, onUpdate }) {
         </div>
         <div className="mf">
           <button className="btn bg2 bsm" onClick={() => setOpen(false)}>Cancel</button>
-          <button className="btn bp bsm" onClick={save}>Save Category</button>
+          <button className="btn bp bsm" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save Category'}</button>
         </div>
       </div>
     </div>

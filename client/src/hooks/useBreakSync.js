@@ -1,9 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../config/supabase'
 import { getBreakSlots, getSlots, getToday, getDaySchedule } from '../lib/helpers'
 
 export default function useBreakSync(user, settings, activities, setActivities) {
   const runningRef = useRef(false)
+  const pendingRef = useRef(false)
+  const [, setTick] = useState(0)
 
   // Effective schedule for today (per-day override aware: overtime, edited/
   // skipped breaks, late start, holiday/leave/day off).
@@ -15,7 +17,7 @@ export default function useBreakSync(user, settings, activities, setActivities) 
   useEffect(() => {
     if (!user) return
     if (!setActivities) return
-    if (runningRef.current) return
+    if (runningRef.current) { pendingRef.current = true; return }
     const slots = isWorkingDay ? getSlots(workStart, workEnd) : []
     const desired = isWorkingDay ? getBreakSlots({ breakSlots }, slots) : []
 
@@ -80,13 +82,20 @@ export default function useBreakSync(user, settings, activities, setActivities) 
             }))
           ).select()
           if (!error && data) {
-            setActivities(prev => [...prev, ...data])
+            setActivities(prev => {
+              const ids = new Set(prev.map(a => a.id))
+              return [...prev, ...data.filter(d => !ids.has(d.id))]
+            })
           }
         }
       } catch (err) {
         console.error('break sync failed', err)
       } finally {
         runningRef.current = false
+        if (pendingRef.current) {
+          pendingRef.current = false
+          setTick(t => t + 1) // schedule changed mid-sync: re-check desired state
+        }
       }
     })()
     // scheduleKey captures the effective schedule; breakSlots/workStart/etc.

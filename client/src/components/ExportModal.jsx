@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import useDialogFocus from '../hooks/useDialogFocus'
 import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
-import { formatDate, getSlots, H, M, ROW_COLORS, sortByCreatedAsc, getToday, localDateString } from '../lib/helpers'
+import { formatDate, getSlots, H, M, ROW_COLORS, sortByCreatedAsc, getToday, localDateString, durationMins, parseSlot, timeToMin } from '../lib/helpers'
 import { X, Download, Calendar } from 'lucide-react'
 import CatIcon from './CatIcon'
 
@@ -22,7 +22,9 @@ export default function ExportModal({ profile }) {
   const modalRef = useDialogFocus(open, () => setOpen(false))
 
   function openModal(opts) {
-    setCatFilter(new Set(categories.map(c => c.id)))
+    // Include categories present on logs but since deleted, else those
+    // logs can never be exported.
+    setCatFilter(new Set([...categories.map(c => c.id), ...activities.map(a => a.category)]))
     if (opts?.from && opts?.to) {
       setPeriod('custom')
       setFromDate(opts.from)
@@ -65,7 +67,10 @@ export default function ExportModal({ profile }) {
         from = localDateString(f); to = localDateString(t); break
       }
       case 'all': from = '2000-01-01'; to = '2099-12-31'; break
-      default: from = fromDate || today; to = toDate || today; break
+      default:
+        from = fromDate || today; to = toDate || today
+        if (from > to) [from, to] = [to, from]
+        break
     }
     return { from, to }
   }
@@ -86,7 +91,7 @@ export default function ExportModal({ profile }) {
 
   const filtered = getFiltered()
   const { from, to } = getDateRange()
-  const totalMin = filtered.reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
+  const totalMin = filtered.reduce((s, a) => s + durationMins(a), 0)
 
   async function runExport() {
     if (!filtered.length) { toast('No activities in selected range', 'inf'); return }
@@ -117,7 +122,12 @@ export default function ExportModal({ profile }) {
       }
 
       const dates = [...new Set(filtered.map(a => a.date))].sort()
-      const slots = getSlots(profile?.settings?.workStart || '09:00', profile?.settings?.workEnd || '18:00')
+      // Union of usual slots and slots actually present on logs, so
+      // overtime / late-start / changed-schedule logs are not dropped.
+      const slots = [...new Set([
+        ...getSlots(profile?.settings?.workStart || '09:00', profile?.settings?.workEnd || '18:00'),
+        ...filtered.map(a => a.slot).filter(Boolean),
+      ])].sort((a, b) => timeToMin(parseSlot(a).start) - timeToMin(parseSlot(b).start))
 
       if (fmt === 'per-day') {
         for (const date of dates) {
@@ -139,7 +149,7 @@ export default function ExportModal({ profile }) {
                 row.getCell('slot').value = slot
                 row.getCell('tasks').value = act.name
                 row.getCell('cat').value = act.category
-                row.getCell('dur').value = parseInt(act.duration) || 60
+                row.getCell('dur').value = durationMins(act)
                 row.getCell('notes').value = act.notes || ''
                 row.eachCell(c => { c.fill = rf; c.border = allBd; c.font = { name: 'Calibri', size: 10 }; c.alignment = { vertical: 'middle', wrapText: true } })
                 row.height = 16
@@ -186,7 +196,7 @@ export default function ExportModal({ profile }) {
                 row.getCell('slot').value = slot
                 row.getCell('tasks').value = act.name
                 row.getCell('cat').value = act.category
-                row.getCell('dur').value = parseInt(act.duration) || 60
+                row.getCell('dur').value = durationMins(act)
                 row.getCell('notes').value = act.notes || ''
                 row.eachCell(c => { c.fill = rf; c.border = allBd; c.font = { name: 'Calibri', size: 10 }; c.alignment = { vertical: 'middle', wrapText: true } })
                 row.height = 16
@@ -211,7 +221,7 @@ export default function ExportModal({ profile }) {
       stHdr(sw, [{ header: 'Metric' }, { header: 'Value' }])
       const rows2 = [['Period', `${from} \u2192 ${to}`], ['Generated', new Date().toLocaleString()], ['Total Activities', filtered.length], ['Total Duration', `${H(totalMin)}h ${M(totalMin)}m`], ['', ''], ['Category', 'Duration']]
       const catMap = {}
-      filtered.forEach(a => { catMap[a.category] = (catMap[a.category] || 0) + (parseInt(a.duration) || 60) })
+      filtered.forEach(a => { catMap[a.category] = (catMap[a.category] || 0) + durationMins(a) })
       Object.entries(catMap).sort((a, b) => b[1] - a[1]).forEach(([cat, min]) => rows2.push([cat, `${H(min)}h ${M(min)}m`]))
       rows2.forEach((r, i) => {
         const row = sw.getRow(i + 2)
@@ -227,7 +237,7 @@ export default function ExportModal({ profile }) {
       a.href = url
       a.download = `HourlyTracker_${from}_to_${to}.xlsx`
       a.click()
-      URL.revokeObjectURL(url)
+      setTimeout(() => URL.revokeObjectURL(url), 4000)
       toast('Exported!', 'ok')
       setOpen(false)
     } catch (err) {
@@ -237,9 +247,10 @@ export default function ExportModal({ profile }) {
     setLoading(false)
   }
 
-  if (typeof window !== 'undefined') {
+  useEffect(() => {
     window.__openExport = openModal
-  }
+    return () => { delete window.__openExport }
+  })
 
   if (!open) return null
 

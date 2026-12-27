@@ -56,20 +56,30 @@ export function timeToMin(t) {
 
 export function getBreakSlots(settings, allSlots) {
   const slots = settings?.breakSlots
-  if (!slots || !Array.isArray(slots) || !slots.length) return []
+  if (!slots || !Array.isArray(slots) || !slots.length || !Array.isArray(allSlots)) return []
+  // Merge overlapping/adjacent break windows first: two overlapping breaks
+  // must not double-count minutes or emit duplicate entries for one slot
+  // (duplicates made useBreakSync insert duplicate break rows).
+  const windows = slots
+    .filter(b => b?.start && b?.end && timeToMin(b.end) > timeToMin(b.start))
+    .map(b => ({ start: timeToMin(b.start), end: timeToMin(b.end) }))
+    .sort((a, b) => a.start - b.start)
+  const merged = []
+  for (const w of windows) {
+    const last = merged[merged.length - 1]
+    if (last && w.start <= last.end) last.end = Math.max(last.end, w.end)
+    else merged.push({ ...w })
+  }
   const out = []
-  for (const { start, end } of slots) {
-    if (!start || !end) continue
-    const bStart = timeToMin(start)
-    const bEnd = timeToMin(end)
-    if (bEnd <= bStart) continue
-    for (const slot of allSlots) {
-      const [s, e] = slot.split(' - ')
-      const sStart = timeToMin(s)
-      const sEnd = timeToMin(e)
-      const overlap = Math.min(bEnd, sEnd) - Math.max(bStart, sStart)
-      if (overlap > 0) out.push({ slot, duration: overlap })
+  for (const slot of allSlots) {
+    const { start, end } = parseSlot(slot)
+    const sStart = timeToMin(start)
+    const sEnd = timeToMin(end)
+    let overlap = 0
+    for (const w of merged) {
+      overlap += Math.max(0, Math.min(w.end, sEnd) - Math.max(w.start, sStart))
     }
+    if (overlap > 0) out.push({ slot, duration: Math.min(overlap, sEnd - sStart) })
   }
   return out
 }
@@ -90,9 +100,12 @@ export function formatDate(str) {
 export function H(min) { return Math.floor(min / 60) }
 export function M(min) { return min % 60 }
 
+// All call sites render the result as a React text child, which React
+// escapes itself. HTML-escaping here double-escaped user text
+// ("A & B" displayed as "A &amp; B"), so this is now a plain stringifier.
 export function esc(str) {
-  if (!str) return ''
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  if (str == null) return ''
+  return String(str)
 }
 
 export function hexToRgba(hex, a) {
@@ -100,6 +113,7 @@ export function hexToRgba(hex, a) {
     const r = parseInt(hex.slice(1, 3), 16)
     const g = parseInt(hex.slice(3, 5), 16)
     const b = parseInt(hex.slice(5, 7), 16)
+    if ([r, g, b].some(Number.isNaN)) return `rgba(59,130,246,${a})`
     return `rgba(${r},${g},${b},${a})`
   } catch {
     return `rgba(59,130,246,${a})`
@@ -165,13 +179,13 @@ export function isBreakActivity(activity, categories = []) {
   if (!activity) return false
   if (activity.is_break) return true
   if (activity.category === 'Break') return true
-  const cat = categories.find(c => c.id === activity.category)
+  const cat = (Array.isArray(categories) ? categories : []).find(c => c.id === activity.category)
   return cat?.name === 'Break'
 }
 
 export function parseSlot(slot) {
-  const [s, e] = slot.split(' - ')
-  return { start: s, end: e }
+  const [s, e] = String(slot || '').split(' - ')
+  return { start: s || '00:00', end: e || s || '00:00' }
 }
 
 export function getSlotDuration(slot) {
@@ -225,7 +239,9 @@ export function getSlotSegments(slot, breakConfigs, logs) {
     const wStart = timeToMin(log.work_start)
     const dur = parseInt(log.duration) || 0
     const segType = log.category === 'Break' ? 'break' : 'work'
-    occupied.push({ start: wStart, end: wStart + dur, type: segType, activity: log })
+    const segStart = Math.max(wStart, sMin)
+    const segEnd = Math.min(wStart + dur, eMin)
+    if (segEnd > segStart) occupied.push({ start: segStart, end: segEnd, type: segType, activity: log })
   }
   occupied.sort((a, b) => a.start - b.start)
 
@@ -313,14 +329,29 @@ export function minToString(min) {
 }
 
 export function calculateRemainingTime({ slotDuration, breaks, logs }) {
-  const breakTotal = (breaks || []).reduce((sum, b) => sum + (b.duration || 0), 0)
-  const logTotal = (logs || []).reduce((sum, l) => sum + (l.duration || 0), 0)
+  const breakTotal = (breaks || []).reduce((sum, b) => sum + Math.max(0, b.duration || 0), 0)
+  const logTotal = (logs || []).reduce((sum, l) => sum + Math.max(0, l.duration || 0), 0)
   return Math.max(0, slotDuration - breakTotal - logTotal)
 }
 // Per-day schedule override: settings.dayOverrides[date] may carry any of
 // { workStart, workEnd, breakSlots } for days that differ from the usual
 // schedule (overtime, worked through break, late arrival). Fields that are
 // absent fall back to the defaults in settings. Pure — safe to unit test.
+// Minutes for an activity row: missing/invalid duration falls back to the
+// DB default (60), but an explicit 0/negative counts as 0, not 60.
+export function durationMins(activity) {
+  const d = parseInt(activity?.duration, 10)
+  return Number.isNaN(d) ? 60 : Math.max(0, d)
+}
+
+function isValidTime(t) {
+  if (typeof t !== 'string') return false
+  const m = /^(\d{1,2}):(\d{2})$/.exec(t)
+  if (!m) return false
+  const h = Number(m[1]); const min = Number(m[2])
+  return min < 60 && (h < 24 || (h === 24 && min === 0))
+}
+
 export function getDaySchedule(settings, date) {
   const defaultStart = settings?.workStart || '09:00'
   const defaultEnd = settings?.workEnd || '18:00'
@@ -329,10 +360,19 @@ export function getDaySchedule(settings, date) {
     ? settings.dayOverrides[date]
     : null
   const has = key => !!override && Object.prototype.hasOwnProperty.call(override, key) && override[key] != null
-  const workStart = has('workStart') ? override.workStart : defaultStart
-  const workEnd = has('workEnd') ? override.workEnd : defaultEnd
+  const workStart = has('workStart') && isValidTime(override.workStart) ? override.workStart : defaultStart
+  const workEnd = has('workEnd') && isValidTime(override.workEnd) ? override.workEnd : defaultEnd
   const breakSlots = has('breakSlots') && Array.isArray(override.breakSlots) ? override.breakSlots : defaultBreaks
-  const type = ['holiday', 'leave', 'dayoff'].includes(override?.type) ? override.type : 'work'
+  let type = ['holiday', 'leave', 'dayoff'].includes(override?.type) ? override.type : 'work'
+  // Non-working weekdays (Settings > Working days) are days off by default,
+  // unless the user explicitly marked the date as a working day or set
+  // per-day times/breaks for it (e.g. Sunday overtime).
+  const workingDays = Array.isArray(settings?.workingDays) ? settings.workingDays : null
+  if (type === 'work' && override?.type !== 'work' && workingDays && date &&
+      !has('workStart') && !has('workEnd') && !has('breakSlots')) {
+    const weekday = new Date(date + 'T12:00:00').getDay()
+    if (!Number.isNaN(weekday) && !workingDays.includes(weekday)) type = 'dayoff'
+  }
   return {
     type,
     isWorkingDay: type === 'work',

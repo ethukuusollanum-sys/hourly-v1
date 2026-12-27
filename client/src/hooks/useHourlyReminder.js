@@ -7,25 +7,34 @@ export default function useHourlyReminder(enabled) {
     if (!enabled) return
     if (typeof Notification === 'undefined') return
 
-    if (Notification.permission === 'default') Notification.requestPermission()
-    if (Notification.permission !== 'granted') return
+    let id = null
+    let cancelled = false
 
-    const now = new Date()
-    lastRef.current = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}`
+    function start() {
+      if (cancelled || id) return
+      const now = new Date()
+      lastRef.current = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}`
+      id = setInterval(() => {
+        const now2 = new Date()
+        const key = `${now2.getFullYear()}-${now2.getMonth()}-${now2.getDate()}-${now2.getHours()}`
+        if (lastRef.current === key) return
+        lastRef.current = key
+        const n = new Notification('Hourly Tracker', {
+          body: `What are you working on at ${String(now2.getHours()).padStart(2, '0')}:00?`,
+          icon: '/icons/icon-192.png',
+        })
+        n.onclick = () => { window.focus() }
+      }, 60000)
+    }
 
-    const id = setInterval(() => {
-      const now2 = new Date()
-      const key = `${now2.getFullYear()}-${now2.getMonth()}-${now2.getDate()}-${now2.getHours()}`
-      if (lastRef.current === key) return
-      lastRef.current = key
+    // Previously: requestPermission() was fired and permission checked
+    // synchronously right after, so a user granting permission in the prompt
+    // never got reminders until the next reload.
+    if (Notification.permission === 'granted') start()
+    else if (Notification.permission === 'default') {
+      Notification.requestPermission().then(p => { if (p === 'granted') start() }).catch(() => {})
+    }
 
-      const n = new Notification('Hourly Tracker', {
-        body: `What are you working on at ${String(now2.getHours()).padStart(2, '0')}:00?`,
-        icon: '/icons/icon-192.png',
-      })
-      n.onclick = () => { window.focus() }
-    }, 60000)
-
-    return () => clearInterval(id)
+    return () => { cancelled = true; if (id) clearInterval(id) }
   }, [enabled])
 }

@@ -1,8 +1,8 @@
 import { useEffect, useState, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
-import { supabase } from './config/supabase'
-import { DEFAULT_CATEGORIES, applyTheme } from './lib/helpers'
+import { supabase, isSupabaseConfigured } from './config/supabase'
+import { DEFAULT_CATEGORIES, applyTheme, loadMode } from './lib/helpers'
 
 import AuthPage from './pages/AuthPage'
 import OnboardingPage from './pages/OnboardingPage'
@@ -56,16 +56,24 @@ export default function App() {
   }, [user])
 
   async function loadProfile() {
+    const uid = user.id
     setProfileLoading(true)
     setProfileError(false)
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', user.id)
-      .single()
+    let data, error
+    try {
+      ;({ data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', uid)
+        .single())
+    } catch (e) {
+      error = e
+    }
+    if (user.id !== uid) return // account switched while loading
+    try {
     if (!error && data) {
       setProfile(data)
-      if (data.settings?.theme) {
+      if (data.settings?.theme?.ac && data.settings?.theme?.ac2) {
         applyTheme(data.settings.theme)
       } else {
         try {
@@ -80,7 +88,9 @@ export default function App() {
     } else {
       setProfile(null)
     }
-    setProfileLoading(false)
+    } finally {
+      if (user.id === uid) setProfileLoading(false)
+    }
   }
 
   async function updateProfile(updates) {
@@ -94,6 +104,18 @@ export default function App() {
       setProfile(data)
     }
     return { data, error }
+  }
+
+  if (!isSupabaseConfigured) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24, textAlign: 'center' }}>
+        <h1 style={{ fontSize: 18 }}>App not configured</h1>
+        <p style={{ fontSize: 13.5, color: 'var(--tx2)', maxWidth: 380 }}>
+          Missing Supabase configuration. Set <code>VITE_SUPABASE_URL</code> and{' '}
+          <code>VITE_SUPABASE_ANON_KEY</code> in the deployment environment, then redeploy.
+        </p>
+      </div>
+    )
   }
 
   if (recovery) {

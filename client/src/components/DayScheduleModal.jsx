@@ -63,6 +63,12 @@ export default function DayScheduleModal({ open, date, settings, dayLogs, onClos
     if (!start || !end) return 'Set both start and end times'
     if (timeToMin(end) <= timeToMin(start)) return 'End time must be after start time'
     if (timeToMin(end) > timeToMin('23:59')) return 'End time cannot be later than 11:59 PM'
+    const sortedBreaks = [...breaks].sort((a, b) => timeToMin(a.start) - timeToMin(b.start))
+    for (let i = 1; i < sortedBreaks.length; i++) {
+      if (timeToMin(sortedBreaks[i].start) < timeToMin(sortedBreaks[i - 1].end)) {
+        return 'Breaks cannot overlap each other'
+      }
+    }
     for (const b of breaks) {
       if (!b.start || !b.end) return 'Each break needs a start and end time'
       if (timeToMin(b.end) <= timeToMin(b.start)) return 'Break end must be after break start'
@@ -78,6 +84,12 @@ export default function DayScheduleModal({ open, date, settings, dayLogs, onClos
     // non-working day, so switching back to Working day restores them.
     const override = {}
     if (type !== 'work') override.type = type
+    // Explicitly working on a usual day off (e.g. Sunday) must persist even
+    // when the times match the usual schedule.
+    else if (Array.isArray(settings?.workingDays) &&
+             !settings.workingDays.includes(new Date(date + 'T12:00:00').getDay())) {
+      override.type = 'work'
+    }
     if (start !== schedule.defaultStart) override.workStart = start
     if (end !== schedule.defaultEnd) override.workEnd = end
     if (!sameBreaks(breaks, schedule.defaultBreaks)) {
@@ -87,6 +99,7 @@ export default function DayScheduleModal({ open, date, settings, dayLogs, onClos
   }
 
   async function handleSave(override) {
+    if (saving) return
     setSaving(true)
     setError('')
     try {
@@ -262,7 +275,7 @@ export default function DayScheduleModal({ open, date, settings, dayLogs, onClos
           ) : <span />}
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="btn bs" disabled={saving} onClick={onClose}>Cancel</button>
-            <button type="button" className="btn bp" disabled={saving} onClick={save} data-dialog-initial>
+            <button type="button" className="btn bp" disabled={saving} onClick={save}>
               {saving ? 'Saving…' : 'Save day'}
             </button>
           </div>

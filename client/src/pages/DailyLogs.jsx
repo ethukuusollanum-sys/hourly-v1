@@ -1,13 +1,13 @@
 import { useState, useMemo } from 'react'
 import { useActivities } from '../context/ActivitiesContext'
-import { DAYS, MONTHS, formatDate, getToday, localDateString, isBreakActivity, H, M, hexToRgba, esc, sortByCreatedAsc, timeToMin } from '../lib/helpers'
+import { DAYS, MONTHS, formatDate, getToday, localDateString, isBreakActivity, H, M, hexToRgba, esc, timeToMin, durationMins, getDaySchedule, getSlots, getBreakSlots, parseSlot } from '../lib/helpers'
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
 import { supabase } from '../config/supabase'
 import { useToast } from '../context/ToastContext'
 import CatIcon from '../components/CatIcon'
 
 export default function DailyLogs({ profile }) {
-  const { myActivities: activities, setActivities } = useActivities()
+  const { myActivities: activities, setActivities, loading } = useActivities()
   const { toast } = useToast()
   const categories = profile?.categories || []
 
@@ -18,8 +18,6 @@ export default function DailyLogs({ profile }) {
   const tomorrow = new Date()
   tomorrow.setDate(tomorrow.getDate() + 1)
   const tomorrowStr = localDateString(tomorrow)
-  const yesterday = new Date()
-  yesterday.setDate(yesterday.getDate() - 1)
 
   const datesWithLogs = useMemo(() => new Set(activities.map(a => a.date)), [activities])
 
@@ -80,11 +78,20 @@ export default function DailyLogs({ profile }) {
     setCalMonth(d.getMonth())
   }
 
-  const dayActs = activities.filter(a => a.date === selectedDate)
-    .sort(sortByCreatedAsc)
+  // Exclude scheduled-break rows that no longer match this date's schedule
+  // (past day marked leave / breaks edited after the row was created).
+  const daySchedule = getDaySchedule(profile?.settings, selectedDate)
+  const validBreakSlots = new Set(
+    daySchedule.isWorkingDay
+      ? getBreakSlots({ breakSlots: daySchedule.breakSlots }, getSlots(daySchedule.workStart, daySchedule.workEnd)).map(b => b.slot)
+      : [])
+  const dayActs = activities
+    .filter(a => a.date === selectedDate && (!a.is_break || validBreakSlots.has(a.slot)))
+    .sort((a, b) =>
+      timeToMin(a.work_start || parseSlot(a.slot).start) - timeToMin(b.work_start || parseSlot(b.slot).start))
   const isToday = selectedDate === today
-  const dayTm = dayActs.reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
-  const dayWm = dayActs.filter(a => !isBreakActivity(a, categories)).reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
+  const dayTm = dayActs.reduce((s, a) => s + durationMins(a), 0)
+  const dayWm = dayActs.filter(a => !isBreakActivity(a, categories)).reduce((s, a) => s + durationMins(a), 0)
 
   async function delActivity(id, name) {
     const confirmed = await window.__confirm(`Delete "${name}"?`, 'Delete Activity')
@@ -93,6 +100,8 @@ export default function DailyLogs({ profile }) {
     if (!error) {
       setActivities(prev => prev.filter(a => a.id !== id))
       toast('Deleted', 'inf')
+    } else {
+      toast('Could not delete. Check your connection.', 'er')
     }
   }
 
@@ -138,7 +147,9 @@ export default function DailyLogs({ profile }) {
         </div>
       </div>
 
-      {!dayActs.length ? (
+      {loading && !activities.length ? (
+        <div className="card" style={{ padding: 40, textAlign: 'center', color: 'var(--tx3)', fontSize: 13 }}>Loading…</div>
+      ) : !dayActs.length ? (
         <div className="card" style={{ padding: 40, textAlign: 'center', color: 'var(--tx3)', fontSize: 13 }}>
           No activities on this day
           {isToday && ' — log from the Dashboard'}
@@ -160,10 +171,10 @@ export default function DailyLogs({ profile }) {
                     width: 118, fontFamily: 'var(--mo)', fontSize: 11,
                     color: 'var(--tx2)', flexShrink: 0,
                   }}>{(() => {
-                    const start = a.work_start || a.slot.split(' - ')[0]
-                    const endMin = timeToMin(start) + (parseInt(a.duration) || 60)
+                    const start = a.work_start || parseSlot(a.slot).start
+                    const endMin = timeToMin(start) + durationMins(a)
                     const end = `${String(Math.floor(endMin / 60) % 24).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`
-                    return `${start}–${end} · ${a.duration || 60}m`
+                    return `${start}–${end} · ${durationMins(a)}m`
                   })()}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--tx)' }}>

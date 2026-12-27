@@ -66,11 +66,13 @@ export default function SummaryCard({ profile, weekRange }) {
   useEffect(() => {
     actVersion.current += 1
     cacheRef.current = {}
-  }, [activities.length])
+  }, [activities])
 
   const hasData = useMemo(() => filteredActivities.length > 0, [filteredActivities])
 
+  const genSeq = useRef(0)
   const generate = useCallback(async (force) => {
+    const seq = ++genSeq.current
     if (!force && cacheRef.current[cacheKey]) {
       setResult(cacheRef.current[cacheKey])
       return
@@ -85,6 +87,7 @@ export default function SummaryCard({ profile, weekRange }) {
         settings,
         dateRange,
       })
+      if (seq !== genSeq.current) return // period/range changed mid-flight
       if (!res.summary) {
         setResult(null)
       } else {
@@ -94,9 +97,9 @@ export default function SummaryCard({ profile, weekRange }) {
         setGeneratedAt(Date.now())
       }
     } catch (e) {
-      setError(e.message || 'Failed to generate summary')
+      if (seq === genSeq.current) setError(e.message || 'Failed to generate summary')
     }
-    setLoading(false)
+    if (seq === genSeq.current) setLoading(false)
   }, [period, filteredActivities, categories, settings, dateRange, cacheKey])
 
   function handlePeriodSelect(key) {
@@ -118,11 +121,19 @@ export default function SummaryCard({ profile, weekRange }) {
 
   async function handleShare() {
     if (!result?.summary) return
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Productivity Summary', text: result.summary })
+      } catch (e) {
+        if (e?.name !== 'AbortError') toast('Could not share summary', 'er')
+      }
+      return
+    }
     try {
-      await navigator.share({ title: 'Productivity Summary', text: result.summary })
-    } catch {
       await navigator.clipboard.writeText(result.summary)
       toast('Summary copied to clipboard', 'inf')
+    } catch {
+      toast('Could not copy summary', 'er')
     }
   }
 

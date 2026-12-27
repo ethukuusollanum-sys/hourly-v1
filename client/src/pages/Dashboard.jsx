@@ -1,6 +1,6 @@
 import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
-import { getSlots, getBreakSlots, getSlotDuration, getSlotSegments, getToday, localDateString, isBreakActivity, getDaySchedule, H, M, hexToRgba, esc, sortByCreatedAsc, calculateRemainingTime, minToString, parseSlot, timeToMin } from '../lib/helpers'
+import { getSlots, getBreakSlots, getSlotDuration, getSlotSegments, getToday, localDateString, isBreakActivity, getDaySchedule, H, M, hexToRgba, esc, sortByCreatedAsc, calculateRemainingTime, minToString, parseSlot, timeToMin, durationMins } from '../lib/helpers'
 import { supabase } from '../config/supabase'
 import { Pencil, Trash2, Coffee, Clock, Calendar, CircleAlert, ChevronLeft, ChevronRight, CalendarCog, Palmtree, CalendarOff, Sun } from 'lucide-react'
 import { useState, useEffect, useMemo } from 'react'
@@ -57,11 +57,10 @@ export default function Dashboard({ profile, onUpdate }) {
   // (break skipped/edited for a past day, or day marked leave/holiday).
   // Today's rows are also corrected in the DB by useBreakSync.
   const ta = activities.filter(a => a.date === selectedDate && (!a.is_break || breakSlotMap.has(a.slot)))
-  const wm = ta.filter(a => !isBreakActivity(a, categories)).reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
-  const tm = ta.reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
+  const wm = ta.filter(a => !isBreakActivity(a, categories)).reduce((s, a) => s + durationMins(a), 0)
+  const tm = ta.reduce((s, a) => s + durationMins(a), 0)
   const breakSlots = new Set(breakSlotData.map(d => d.slot))
   const filled = new Set(ta.map(a => a.slot))
-  const nh = new Date().getHours().toString().padStart(2, '0')
 
   function getCat(id) {
     return categories.find(c => c.id === id) || { id, name: id, icon: 'star', color: '#3b82f6' }
@@ -88,12 +87,14 @@ export default function Dashboard({ profile, onUpdate }) {
     if (!error) {
       setActivities(prev => prev.filter(a => a.id !== id))
       toast('Deleted', 'inf')
+    } else {
+      toast('Could not delete. Check your connection.', 'er')
     }
   }
 
   const overtimeMins = ta
     .filter(a => !isBreakActivity(a, categories) && a.slot && timeToMin(parseSlot(a.slot).start) >= timeToMin(schedule.defaultEnd))
-    .reduce((sum, a) => sum + (parseInt(a.duration) || 60), 0)
+    .reduce((sum, a) => sum + durationMins(a), 0)
 
   async function saveDayOverride(override) {
     if (!onUpdate) return { error: new Error('No update handler') }
@@ -122,7 +123,7 @@ export default function Dashboard({ profile, onUpdate }) {
       <h1 className="sr-only">Dashboard</h1>
       <div className="sg">
         <div className="sc scg">
-          <div className="sl2">Logged Today</div>
+          <div className="sl2">{isToday ? 'Logged Today' : 'Logged'}</div>
           <div className="sv">{ta.length}<span> tasks</span></div>
           <div className="su2">activities this session</div>
         </div>
@@ -134,7 +135,7 @@ export default function Dashboard({ profile, onUpdate }) {
         <div className="sc sco">
           <div className="sl2">Slots Filled</div>
           <div className="sv">{schedule.isWorkingDay ? <>{filled.size}<span>/{slots.length}</span></> : '0'}</div>
-          <div className="su2">{schedule.isWorkingDay ? "of today's hours" : dayTypeLabel(schedule.type).toLowerCase()}</div>
+          <div className="su2">{schedule.isWorkingDay ? (isToday ? "of today's hours" : 'of scheduled hours') : dayTypeLabel(schedule.type).toLowerCase()}</div>
         </div>
         <div className="sc scp">
           <div className="sl2">Focus Score</div>
@@ -177,12 +178,14 @@ export default function Dashboard({ profile, onUpdate }) {
             picker.type = 'date'
             picker.value = selectedDate
             picker.style.display = 'none'
-            document.body.appendChild(picker)
+            const cleanup = () => { if (picker.parentNode) document.body.removeChild(picker) }
             picker.addEventListener('change', () => {
               if (picker.value) setSelectedDate(picker.value)
-              document.body.removeChild(picker)
+              cleanup()
             })
-            picker.click()
+            picker.addEventListener('cancel', cleanup)
+            document.body.appendChild(picker)
+            try { picker.showPicker() } catch { picker.click() }
           }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--tx)', fontFamily: 'var(--mo)' }}>{selectedDate}</div>
             <div style={{ fontSize: 10.5, color: isToday ? 'var(--ac)' : 'var(--tx3)', marginTop: 2 }}>
@@ -238,7 +241,7 @@ export default function Dashboard({ profile, onUpdate }) {
                     <div className="edot" style={{ background: getCat(a.category).color }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div className="en">{esc(a.name)}</div>
-                      <div className="eno">{a.slot} · {a.duration || 60}m · {a.category}</div>
+                      <div className="eno">{a.slot} · {durationMins(a)}m · {a.category}</div>
                     </div>
                   </div>
                 ))}
@@ -257,7 +260,8 @@ export default function Dashboard({ profile, onUpdate }) {
           {slots.map(slot => {
             const sa = ta.filter(a => a.slot === slot)
               .sort(sortByCreatedAsc)
-            const isn = parseSlot(slot).start.split(':')[0] === nh
+            const nowMin = new Date().getHours() * 60 + new Date().getMinutes()
+            const isn = isToday && nowMin >= timeToMin(parseSlot(slot).start) && nowMin < timeToMin(parseSlot(slot).end)
             const isBreak = breakSlots.has(slot)
             const tasks = sa.filter(a => !a.is_break)
             const workTasks = tasks.filter(a => a.category !== 'Break')
@@ -355,7 +359,7 @@ export default function Dashboard({ profile, onUpdate }) {
                     const tagBg = hexToRgba(col, 0.12)
                     const tagBd = hexToRgba(col, 0.25)
                     const timeLabel = a.work_start
-                      ? `${a.work_start}→${minToString(timeToMin(a.work_start) + (a.duration || 60))}`
+                      ? `${a.work_start}→${minToString(timeToMin(a.work_start) + durationMins(a))}`
                       : null
                     return (
                       <div key={a.id} className="ec">
@@ -368,9 +372,9 @@ export default function Dashboard({ profile, onUpdate }) {
                               <CatIcon icon={cat.icon} size={10} /> {a.category}
                             </span>
                             {timeLabel ? (
-                              <span className="edur" title={`${a.duration || 60}min`}>{timeLabel}</span>
+                              <span className="edur" title={`${durationMins(a)}min`}>{timeLabel}</span>
                             ) : (
-                              <span className="edur"><Clock size={10} style={{ verticalAlign: 'middle', marginRight: 2 }} /> {a.duration || 60}m</span>
+                              <span className="edur"><Clock size={10} style={{ verticalAlign: 'middle', marginRight: 2 }} /> {durationMins(a)}m</span>
                             )}
                           </div>
                         </div>
@@ -400,6 +404,25 @@ export default function Dashboard({ profile, onUpdate }) {
           })}
         </div>
       </div>
+      {schedule.isWorkingDay && ta.some(a => !a.is_break && !slots.includes(a.slot)) && (
+        <div className="card" style={{ marginTop: 12, padding: 16 }}>
+          <div className="ct">Outside current schedule</div>
+          <div className="cs" style={{ marginBottom: 10 }}>
+            These logs fall outside this day's current hours (schedule may have changed). They still count in your totals.
+          </div>
+          {ta.filter(a => !a.is_break && !slots.includes(a.slot)).sort(sortByCreatedAsc).map(a => (
+            <div key={a.id} className="ec" style={{ marginBottom: 6 }}>
+              <div className="edot" style={{ background: getCat(a.category).color }} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="en">{esc(a.name)}</div>
+                <div className="eno">{a.slot} · {durationMins(a)}m · {a.category}</div>
+              </div>
+              <button className="ib" onClick={() => openEdit(a)} aria-label={`Edit ${a.name}`}><Pencil size={12} /></button>
+              <button className="ib del" onClick={() => delActivity(a.id, a.name)} aria-label={`Delete ${a.name}`}><Trash2 size={12} /></button>
+            </div>
+          ))}
+        </div>
+      )}
       <DayScheduleModal
         open={adjustOpen}
         date={selectedDate}

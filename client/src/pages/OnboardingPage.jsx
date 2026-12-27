@@ -23,6 +23,12 @@ export default function OnboardingPage({ profile, onComplete }) {
 
   async function finish() {
     if (workStart >= workEnd) { toast('End time must be after start', 'er'); return }
+    const sortedBreaks = [...breakSlots].sort((a, b) => (a.start || '').localeCompare(b.start || ''))
+    for (let i = 1; i < sortedBreaks.length; i++) {
+      if (sortedBreaks[i].start && sortedBreaks[i].start < sortedBreaks[i - 1].end) {
+        toast('Break slots cannot overlap each other', 'er'); return
+      }
+    }
     for (const bs of breakSlots) {
       if (!bs.start || !bs.end) { toast('Each break slot needs a start and end time', 'er'); return }
       if (bs.end <= bs.start) { toast('Break end must be after start for each slot', 'er'); return }
@@ -33,15 +39,17 @@ export default function OnboardingPage({ profile, onComplete }) {
       workStart, workEnd, breakSlots,
       team: team.trim() || defaultTeam, role: role.trim(), notif,
     }
+    // Upsert, not update: if the auto-create-profile trigger never ran,
+    // update() matches 0 rows without error and onboarding loops forever.
     const { error } = await supabase
       .from('profiles')
-      .update({
+      .upsert({
+        id: user.id,
         settings,
-        categories: DEFAULT_CATEGORIES,
+        categories: profile?.categories?.length ? profile.categories : DEFAULT_CATEGORIES,
         name: profile?.name || user?.email?.split('@')[0] || 'User',
         email: user?.email,
       })
-      .eq('id', user.id)
     if (error) {
       toast('Failed to save. Check your connection.', 'er')
       console.error(error)
