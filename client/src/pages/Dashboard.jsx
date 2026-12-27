@@ -1,14 +1,15 @@
 import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
-import { getSlots, getBreakSlots, getSlotDuration, getSlotSegments, getToday, localDateString, isBreakActivity, H, M, hexToRgba, esc, sortByCreatedAsc, calculateRemainingTime, minToString, parseSlot, timeToMin } from '../lib/helpers'
+import { getSlots, getBreakSlots, getSlotDuration, getSlotSegments, getToday, localDateString, isBreakActivity, getDaySchedule, H, M, hexToRgba, esc, sortByCreatedAsc, calculateRemainingTime, minToString, parseSlot, timeToMin } from '../lib/helpers'
 import { supabase } from '../config/supabase'
-import { Pencil, Trash2, Coffee, Clock, Calendar, CircleAlert, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Pencil, Trash2, Coffee, Clock, Calendar, CircleAlert, ChevronLeft, ChevronRight, CalendarCog, Palmtree, CalendarOff, Sun } from 'lucide-react'
 import { useState, useEffect, useMemo } from 'react'
 import { useAuth } from '../context/AuthContext'
 import useBreakSync from '../hooks/useBreakSync'
 import CatIcon from '../components/CatIcon'
+import DayScheduleModal, { dayTypeLabel } from '../components/DayScheduleModal'
 
-export default function Dashboard({ profile }) {
+export default function Dashboard({ profile, onUpdate }) {
   const { user } = useAuth()
   const { myActivities: activities, setActivities, loading } = useActivities()
   const { toast } = useToast()
@@ -17,6 +18,7 @@ export default function Dashboard({ profile }) {
   const categories = profile?.categories || []
 
   const [selectedDate, setSelectedDate] = useState(today)
+  const [adjustOpen, setAdjustOpen] = useState(false)
 
   const isToday = selectedDate === today
   const isFuture = selectedDate > today
@@ -46,13 +48,17 @@ export default function Dashboard({ profile }) {
     setSelectedDate(today)
   }
 
-  const ta = activities.filter(a => a.date === selectedDate)
+  const schedule = getDaySchedule(settings, selectedDate)
+  const slots = schedule.isWorkingDay ? getSlots(schedule.workStart, schedule.workEnd) : []
+  useBreakSync(user, settings, activities, setActivities)
+  const breakSlotData = getBreakSlots({ breakSlots: schedule.breakSlots }, slots)
+  const breakSlotMap = new Map(breakSlotData.map(d => [d.slot, d.duration]))
+  // Drop stale scheduled-break rows that no longer match this day's schedule
+  // (break skipped/edited for a past day, or day marked leave/holiday).
+  // Today's rows are also corrected in the DB by useBreakSync.
+  const ta = activities.filter(a => a.date === selectedDate && (!a.is_break || breakSlotMap.has(a.slot)))
   const wm = ta.filter(a => !isBreakActivity(a, categories)).reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
   const tm = ta.reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
-  const slots = getSlots(settings.workStart || '09:00', settings.workEnd || '18:00')
-  useBreakSync(user, settings, activities, setActivities)
-  const breakSlotData = getBreakSlots(settings, slots)
-  const breakSlotMap = new Map(breakSlotData.map(d => [d.slot, d.duration]))
   const breakSlots = new Set(breakSlotData.map(d => d.slot))
   const filled = new Set(ta.map(a => a.slot))
   const nh = new Date().getHours().toString().padStart(2, '0')
@@ -85,6 +91,24 @@ export default function Dashboard({ profile }) {
     }
   }
 
+  const overtimeMins = ta
+    .filter(a => !isBreakActivity(a, categories) && a.slot && timeToMin(parseSlot(a.slot).start) >= timeToMin(schedule.defaultEnd))
+    .reduce((sum, a) => sum + (parseInt(a.duration) || 60), 0)
+
+  async function saveDayOverride(override) {
+    if (!onUpdate) return { error: new Error('No update handler') }
+    const dayOverrides = { ...(settings.dayOverrides || {}) }
+    if (override) dayOverrides[selectedDate] = override
+    else delete dayOverrides[selectedDate]
+    const result = await onUpdate({ settings: { ...settings, dayOverrides } })
+    if (result?.error) {
+      toast('Could not save day schedule', 'er')
+    } else {
+      toast(override ? 'Day schedule updated' : 'Back to your usual schedule', 'ok')
+    }
+    return result
+  }
+
   if (loading) {
     return (
       <div className="sg">
@@ -105,12 +129,12 @@ export default function Dashboard({ profile }) {
         <div className="sc scb">
           <div className="sl2">Work Time</div>
           <div className="sv">{H(wm)}<span>h</span>{M(wm)}<span>m</span></div>
-          <div className="su2">productive hours</div>
+          <div className="su2">{schedule.isOvertime ? `incl. overtime${overtimeMins ? ` (${overtimeMins}m logged)` : ''}` : 'productive hours'}</div>
         </div>
         <div className="sc sco">
           <div className="sl2">Slots Filled</div>
-          <div className="sv">{filled.size}<span>/{slots.length}</span></div>
-          <div className="su2">of today's hours</div>
+          <div className="sv">{schedule.isWorkingDay ? <>{filled.size}<span>/{slots.length}</span></> : '0'}</div>
+          <div className="su2">{schedule.isWorkingDay ? "of today's hours" : dayTypeLabel(schedule.type).toLowerCase()}</div>
         </div>
         <div className="sc scp">
           <div className="sl2">Focus Score</div>
@@ -119,7 +143,7 @@ export default function Dashboard({ profile }) {
         </div>
       </div>
 
-      {wm === 0 && (
+      {wm === 0 && schedule.isWorkingDay && (
         <div className="infbox m4">
           <div className="infbox-icon">{ta.length ? <Coffee size={18} /> : <Clock size={18} />}</div>
           <div>
@@ -131,8 +155,17 @@ export default function Dashboard({ profile }) {
 
       <div className="card">
         <div className="ch">
-          <div className="ct">{isToday ? "Today's Timeline" : 'Timeline'}</div>
-          <div className="cs">{slots.length} hour slots</div>
+          <div>
+            <div className="ct">{isToday ? "Today's Timeline" : 'Timeline'}</div>
+            <div className="cs">
+              {schedule.isWorkingDay
+                ? `${slots.length} hour slots${schedule.isOverride ? ` · ${schedule.workStart}–${schedule.workEnd}${schedule.isOvertime ? ' · overtime' : ''}${schedule.lateStart ? ' · late start' : ''}` : ''}`
+                : `${dayTypeLabel(schedule.type)} · no tracking`}
+            </div>
+          </div>
+          <button type="button" className="btn bs bsm" onClick={() => setAdjustOpen(true)} aria-label={`Adjust schedule for ${selectedDate}`}>
+            <CalendarCog size={14} /> Adjust day
+          </button>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', borderBottom: '1px solid var(--bd)' }}>
           <button className="ib" onClick={prevDay} aria-label="Previous day" style={{ width: 32, height: 32 }}>
@@ -143,7 +176,6 @@ export default function Dashboard({ profile }) {
             const picker = document.createElement('input')
             picker.type = 'date'
             picker.value = selectedDate
-            picker.max = today
             picker.style.display = 'none'
             document.body.appendChild(picker)
             picker.addEventListener('change', () => {
@@ -163,7 +195,7 @@ export default function Dashboard({ profile }) {
                 Today
               </button>
             )}
-            <button className="ib" onClick={nextDay} disabled={isToday || isFuture} aria-label="Next day" style={{ width: 32, height: 32, opacity: isToday || isFuture ? 0.3 : 1, cursor: isToday || isFuture ? 'default' : 'pointer' }}>
+            <button className="ib" onClick={nextDay} aria-label="Next day" style={{ width: 32, height: 32 }}>
               <ChevronRight size={16} />
             </button>
           </div>
@@ -171,7 +203,7 @@ export default function Dashboard({ profile }) {
         {isFuture && (
           <div style={{ padding: '12px 16px', background: 'rgba(244,63,94,.08)', borderBottom: '1px solid var(--bd)', display: 'flex', alignItems: 'center', gap: 8 }}>
             <CircleAlert size={14} color="var(--red)" />
-            <span style={{ fontSize: 12, color: 'var(--red)' }}>Future date logs cannot be added.</span>
+            <span style={{ fontSize: 12, color: 'var(--red)' }}>Future date — logs cannot be added yet, but you can mark holiday/leave or adjust the schedule.</span>
           </div>
         )}
         {isToday && (
@@ -186,11 +218,41 @@ export default function Dashboard({ profile }) {
             <span style={{ fontSize: 12, color: 'var(--tx2)' }}>Viewing previous day — you can add logs for this date</span>
           </div>
         )}
+        {!schedule.isWorkingDay && (
+          <div style={{ padding: '28px 16px', textAlign: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', color: 'var(--ac)', marginBottom: 10 }}>
+              {schedule.type === 'leave' ? <Palmtree size={34} /> : schedule.type === 'holiday' ? <Sun size={34} /> : <CalendarOff size={34} />}
+            </div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--tx)' }}>
+              {dayTypeLabel(schedule.type)} — no tracking {isToday ? 'today' : 'this day'}
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--tx2)', marginTop: 6 }}>
+              {ta.filter(a => !a.is_break).length
+                ? `${ta.filter(a => !a.is_break).length} log(s) already added this day are shown below.`
+                : 'Enjoy your time off. Use Adjust day to change this.'}
+            </div>
+            {ta.filter(a => !a.is_break).length > 0 && (
+              <div style={{ textAlign: 'left', marginTop: 16 }}>
+                {ta.filter(a => !a.is_break).sort(sortByCreatedAsc).map(a => (
+                  <div key={a.id} className="ec" style={{ marginBottom: 6 }}>
+                    <div className="edot" style={{ background: getCat(a.category).color }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="en">{esc(a.name)}</div>
+                      <div className="eno">{a.slot} · {a.duration || 60}m · {a.category}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {schedule.isWorkingDay && (
         <div className="slot-legend" aria-hidden="true">
           <span><i style={{ background: 'var(--ac)' }} /> Work</span>
           <span><i style={{ background: '#f97316' }} /> Break</span>
           <span><i style={{ background: 'var(--bd)', opacity: 0.6 }} /> Free</span>
         </div>
+        )}
         <div>
           {slots.map(slot => {
             const sa = ta.filter(a => a.slot === slot)
@@ -215,6 +277,9 @@ export default function Dashboard({ profile }) {
                   <div style={{ fontSize: 10.5, fontFamily: 'var(--mo)', color: availMins <= 0 ? 'var(--red)' : 'var(--tx2)', marginTop: 4 }}>
                     {availMins <= 0 ? 'Full' : `${availMins}m free`}
                   </div>
+                  {timeToMin(parseSlot(slot).start) >= timeToMin(schedule.defaultEnd) && (
+                    <span className="tag" style={{ background: 'var(--acbg)', color: 'var(--ac)', border: '1px solid var(--acbd)', marginTop: 4 }}>Overtime</span>
+                  )}
                 </div>
                 <div
                   className={`tles${availMins > 0 && !isFuture ? ' clickable-slot' : ''}`}
@@ -226,7 +291,7 @@ export default function Dashboard({ profile }) {
                   style={{ cursor: availMins > 0 && !isFuture ? 'pointer' : 'default' }}
                 >
                   {(() => {
-                    const segs = getSlotSegments(slot, settings?.breakSlots || [], sa)
+                    const segs = getSlotSegments(slot, schedule.breakSlots, sa)
                     const total = timeToMin(parseSlot(slot).end) - timeToMin(parseSlot(slot).start)
                     if (total <= 0) return null
 
@@ -277,8 +342,11 @@ export default function Dashboard({ profile }) {
                       <div className="edot" style={{ background: '#f97316', boxShadow: '0 0 5px #f9731666' }} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div className="en"><Coffee size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} /> Break</div>
-                        <div className="eno">Scheduled break</div>
+                        <div className="eno">Scheduled break · worked through it?</div>
                       </div>
+                      <button type="button" className="btn bs bxs" onClick={() => setAdjustOpen(true)} aria-label="Edit breaks for this day">
+                        Edit
+                      </button>
                     </div>
                   )}
                   {tasks.length ? tasks.map(a => {
@@ -332,6 +400,14 @@ export default function Dashboard({ profile }) {
           })}
         </div>
       </div>
+      <DayScheduleModal
+        open={adjustOpen}
+        date={selectedDate}
+        settings={settings}
+        dayLogs={ta}
+        onClose={() => setAdjustOpen(false)}
+        onSave={saveDayOverride}
+      />
     </>
   )
 }

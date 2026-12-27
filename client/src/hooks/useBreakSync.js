@@ -1,33 +1,48 @@
 import { useEffect, useRef } from 'react'
 import { supabase } from '../config/supabase'
-import { getBreakSlots, getSlots, getToday } from '../lib/helpers'
+import { getBreakSlots, getSlots, getToday, getDaySchedule } from '../lib/helpers'
 
 export default function useBreakSync(user, settings, activities, setActivities) {
   const runningRef = useRef(false)
 
-  const breakSlots = settings?.breakSlots
-  const workStart = settings?.workStart || '09:00'
-  const workEnd = settings?.workEnd || '18:00'
+  // Effective schedule for today (per-day override aware: overtime, edited/
+  // skipped breaks, late start, holiday/leave/day off).
+  const today = getToday()
+  const schedule = getDaySchedule(settings, today)
+  const { workStart, workEnd, breakSlots, isWorkingDay } = schedule
+  const scheduleKey = JSON.stringify({ workStart, workEnd, breakSlots, type: schedule.type })
 
   useEffect(() => {
     if (!user) return
     if (!setActivities) return
     if (runningRef.current) return
-    const slots = getSlots(workStart, workEnd)
-    const desired = getBreakSlots({ breakSlots }, slots)
-    const today = getToday()
+    const slots = isWorkingDay ? getSlots(workStart, workEnd) : []
+    const desired = isWorkingDay ? getBreakSlots({ breakSlots }, slots) : []
 
     const todayBreakRows = activities.filter(
       a => a.is_break && a.user_id === user.id && a.date === today
     )
 
-    const desiredSlots = desired.map(d => d.slot)
-    const existingSlots = todayBreakRows.map(a => a.slot)
+    // Match desired break minutes per slot against existing rows: add
+    // missing, remove stale (incl. all rows on a non-working day), and
+    // update duration when a break was shortened/lengthened for today.
+    const desiredBySlot = new Map(desired.map(d => [d.slot, d.duration]))
+    const seenSlots = new Set()
+    const toRemove = []
+    const toUpdate = []
+    for (const row of todayBreakRows) {
+      if (!desiredBySlot.has(row.slot) || seenSlots.has(row.slot)) {
+        toRemove.push(row)
+        continue
+      }
+      seenSlots.add(row.slot)
+      if ((parseInt(row.duration) || 0) !== desiredBySlot.get(row.slot)) {
+        toUpdate.push({ id: row.id, duration: desiredBySlot.get(row.slot) })
+      }
+    }
+    const toAdd = desired.filter(d => !seenSlots.has(d.slot))
 
-    const toAdd = desired.filter(d => !existingSlots.includes(d.slot))
-    const toRemove = todayBreakRows.filter(a => !desiredSlots.includes(a.slot))
-
-    if (!toAdd.length && !toRemove.length) return
+    if (!toAdd.length && !toRemove.length && !toUpdate.length) return
 
     runningRef.current = true
     ;(async () => {
@@ -39,6 +54,15 @@ export default function useBreakSync(user, settings, activities, setActivities) 
             .in('id', toRemove.map(a => a.id))
           if (!error) {
             setActivities(prev => prev.filter(a => !toRemove.some(r => r.id === a.id)))
+          }
+        }
+        for (const u of toUpdate) {
+          const { error } = await supabase
+            .from('activities')
+            .update({ duration: u.duration })
+            .eq('id', u.id)
+          if (!error) {
+            setActivities(prev => prev.map(a => a.id === u.id ? { ...a, duration: u.duration } : a))
           }
         }
         if (toAdd.length) {
@@ -65,5 +89,7 @@ export default function useBreakSync(user, settings, activities, setActivities) 
         runningRef.current = false
       }
     })()
-  }, [user, breakSlots, workStart, workEnd, activities, setActivities])
+    // scheduleKey captures the effective schedule; breakSlots/workStart/etc.
+    // are derived from it.
+  }, [user, scheduleKey, activities, setActivities])
 }

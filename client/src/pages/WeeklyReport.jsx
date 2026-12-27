@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
-import { getSlots, getBreakSlots, getToday, localDateString, isBreakActivity, DAYS, H, M, esc, timeToMin, weekStart as wsFn } from '../lib/helpers'
+import { getSlots, getBreakSlots, getToday, localDateString, isBreakActivity, getDaySchedule, DAYS, H, M, esc, timeToMin, weekStart as wsFn } from '../lib/helpers'
 import SummaryCard from '../components/SummaryCard'
 import { Download, ChevronLeft, ChevronRight, Share2, Calendar, ListChecks, ArrowRight, ChevronDown } from 'lucide-react'
 
@@ -49,8 +49,10 @@ export default function WeeklyReport({ profile }) {
   const workingDays = settings?.workingDays || [1, 2, 3, 4, 5, 6]
 
   const workingDaysInWeek = useMemo(() =>
-    weekRange.filter(d => workingDays.includes(new Date(d + 'T12:00:00').getDay())),
-  [weekRange, workingDays])
+    weekRange.filter(d =>
+      workingDays.includes(new Date(d + 'T12:00:00').getDay()) &&
+      getDaySchedule(settings, d).isWorkingDay),
+  [weekRange, workingDays, settings?.dayOverrides])
 
   const scheduledBreakInfo = useMemo(() => {
     const allDaySlots = getSlots(workStart, workEnd)
@@ -68,9 +70,9 @@ export default function WeeklyReport({ profile }) {
     // again would double-count them and inflate empty/future weeks.
     const loggedWork = wa.filter(a => !isBreakActivity(a, categories))
       .reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
-    const loggedBreaks = wa.filter(a => isBreakActivity(a, categories))
+    const loggedBreaks = wa.filter(a => isBreakActivity(a, categories) && getDaySchedule(settings, a.date).isWorkingDay)
       .reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
-    const loggedBreakSessions = wa.filter(a => isBreakActivity(a, categories)).length
+    const loggedBreakSessions = wa.filter(a => isBreakActivity(a, categories) && getDaySchedule(settings, a.date).isWorkingDay).length
 
     const workingDayCount = workingDaysInWeek.length
     const schedMins = scheduledBreakInfo.minsPerDay * workingDayCount
@@ -113,7 +115,7 @@ export default function WeeklyReport({ profile }) {
       mostFreq: mostFreq || null, dayMins,
       schedMins, loggedBreaks, workingDayCount, offDays,
     }
-  }, [wa, categories, weekRange, scheduledBreakInfo, workingDaysInWeek])
+  }, [wa, categories, weekRange, scheduledBreakInfo, workingDaysInWeek, settings?.dayOverrides])
 
   function goWeek(offset) {
     setWeekOffset(offset)
