@@ -208,6 +208,10 @@ export default function ActivityModal({ profile }) {
     closeModal()
   }
 
+  function isMissingWorkStart(err) {
+    return /work_start/.test(`${err?.message || ''} ${err?.details || ''} ${err?.hint || ''}`)
+  }
+
   async function save() {
     if (saving) return
     if (!name.trim()) { toast('Activity name is required', 'er'); return }
@@ -222,36 +226,41 @@ export default function ActivityModal({ profile }) {
 
     try {
       if (editId) {
-        const { error } = await supabase
-          .from('activities')
-          .update({ name: name.trim(), category, duration: dur, notes: notes.trim(), work_start: workStart, slot, date: slotDate, updated_at: new Date().toISOString() })
-          .eq('id', editId)
+        const payload = { name: name.trim(), category, duration: dur, notes: notes.trim(), work_start: workStart, slot, date: slotDate, updated_at: new Date().toISOString() }
+        let { error } = await supabase.from('activities').update(payload).eq('id', editId)
+        if (error && isMissingWorkStart(error)) {
+          // Live DB may not have the work_start column yet (schema.sql
+          // migration not run) — save without it rather than failing.
+          const { work_start: _ws, ...rest } = payload
+          ;({ error } = await supabase.from('activities').update(rest).eq('id', editId))
+        }
         if (error) throw error
         setActivities(prev => prev.map(a => a.id === editId ? { ...a, name: name.trim(), category, duration: dur, notes: notes.trim(), work_start: workStart, slot: slot } : a))
         toast('Updated', 'ok')
       } else {
-          const { data, error } = await supabase
-            .from('activities')
-            .insert({
-              user_id: user.id,
-              name: name.trim(),
-              category,
-              duration: dur,
-              notes: notes.trim(),
-              work_start: workStart,
-              date: slotDate,
-              slot,
-              created_at: new Date().toISOString(),
-            })
-          .select()
-          .single()
+          const payload = {
+            user_id: user.id,
+            name: name.trim(),
+            category,
+            duration: dur,
+            notes: notes.trim(),
+            work_start: workStart,
+            date: slotDate,
+            slot,
+            created_at: new Date().toISOString(),
+          }
+          let { data, error } = await supabase.from('activities').insert(payload).select().single()
+          if (error && isMissingWorkStart(error)) {
+            const { work_start: _ws, ...rest } = payload
+            ;({ data, error } = await supabase.from('activities').insert(rest).select().single())
+          }
         if (error) throw error
         setActivities(prev => [...prev, data])
         toast('Logged', 'ok')
       }
       closeModal()
     } catch (err) {
-      toast('Save failed', 'er')
+      toast(err?.message ? `Save failed: ${err.message}` : 'Save failed', 'er')
       console.error(err)
     }
     setSaving(false)
