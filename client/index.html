@@ -18,6 +18,30 @@
 </head>
 <body>
   <div id="root"></div>
+  <script>
+    // Boot watchdog: if the app hasn't rendered in 5s (e.g. a stale service
+    // worker served an old page pointing at deleted assets), clear caches,
+    // unregister the worker, and reload once instead of showing a blank page.
+    setTimeout(function () {
+      var root = document.getElementById('root');
+      if (root && root.childElementCount > 0) return;
+      if (sessionStorage.getItem('boot-recovery')) return;
+      sessionStorage.setItem('boot-recovery', '1');
+      var done = function () { window.location.reload(); };
+      var jobs = [];
+      if ('serviceWorker' in navigator) {
+        jobs.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+          return Promise.all(regs.map(function (r) { return r.unregister(); }));
+        }).catch(function () {}));
+      }
+      if ('caches' in window) {
+        jobs.push(caches.keys().then(function (keys) {
+          return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+        }).catch(function () {}));
+      }
+      Promise.all(jobs).then(done, done);
+    }, 5000);
+  </script>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 </html>

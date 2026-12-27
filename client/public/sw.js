@@ -1,4 +1,4 @@
-const CACHE = 'hourly-tracker-v6';
+const CACHE = 'hourly-tracker-v7';
 const ASSETS = ['/manifest.json'];
 
 self.addEventListener('install', e => {
@@ -44,7 +44,9 @@ self.addEventListener('fetch', e => {
   if (url.pathname.startsWith('/assets/')) {
     e.respondWith(
       caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
-        if (res.ok) {
+        // Never cache an HTML fallback (SPA rewrite) as if it were JS/CSS
+        const type = res.headers.get('content-type') || '';
+        if (res.ok && !type.includes('text/html')) {
           const copy = res.clone();
           caches.open(CACHE).then(c => c.put(e.request, copy));
         }
