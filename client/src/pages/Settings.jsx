@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { supabase } from '../config/supabase'
@@ -27,8 +27,12 @@ export default function Settings({ profile, onUpdate }) {
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
 
+  const dirtyRef = useRef(false)
+  useEffect(() => { dirtyRef.current = dirty }, [dirty])
+  const [initialMode] = useState(() => loadMode())
+
   useEffect(() => {
-    if (!profile) return
+    if (!profile || dirtyRef.current) return // don't wipe unsaved edits on profile refresh
     setName(profile.name || '')
     setRole(profile.settings?.role || '')
     setWorkStart(profile.settings?.workStart || '09:00')
@@ -68,7 +72,6 @@ export default function Settings({ profile, onUpdate }) {
   }
 
   const teamChanged = team.trim() !== (settings?.team || '')
-  const initialMode = loadMode()
 
   function discardChanges() {
     setName(profile?.name || '')
@@ -96,6 +99,12 @@ export default function Settings({ profile, onUpdate }) {
       if (!ok) return
     }
     if (workStart >= workEnd) { toast('End time must be after start', 'er'); return }
+    const sortedBreaks = [...breakSlots].sort((a, b) => (a.start || '').localeCompare(b.start || ''))
+    for (let i = 1; i < sortedBreaks.length; i++) {
+      if (sortedBreaks[i].start && sortedBreaks[i].start < sortedBreaks[i - 1].end) {
+        toast('Break slots cannot overlap each other', 'er'); return
+      }
+    }
     for (const bs of breakSlots) {
       if (!bs.start || !bs.end) { toast('Each break slot needs a start and end time', 'er'); return }
       if (bs.end <= bs.start) { toast('Break end must be after start for each slot', 'er'); return }
@@ -108,7 +117,9 @@ export default function Settings({ profile, onUpdate }) {
       ...settings,
       workStart, workEnd,
       breakSlots,
-      team: team.trim() || 'My Team',
+      // Empty team keeps the current (private) team — never fall back to a
+      // shared guessable name like 'My Team'.
+      team: team.trim() || settings?.team || `team-${Math.random().toString(36).slice(2, 8)}`,
       role: role.trim(), notif, theme, workingDays,
     }
 
@@ -117,13 +128,15 @@ export default function Settings({ profile, onUpdate }) {
       settings: newSettings,
     }
 
-    await onUpdate(updates)
+    const result = await onUpdate(updates)
+    if (result?.error) {
+      setSaving(false)
+      toast('Could not save settings. Check your connection.', 'er')
+      return
+    }
     applyTheme(theme)
-
-    try {
-      await user.update({ data: { name: name.trim() } })
-    } catch {}
-
+    // Keep auth metadata name in sync (supabase user object has no .update()).
+    supabase.auth.updateUser({ data: { name: name.trim() } }).catch(() => {})
     localStorage.setItem('ht_theme', JSON.stringify(theme))
     setDirty(false)
     toast('Settings saved!', 'ok')
@@ -160,7 +173,7 @@ export default function Settings({ profile, onUpdate }) {
             </div>
             <input aria-label="Upload profile photo"
               type="file" id="pic_input" accept="image/*" style={{ display: 'none' }}
-              onChange={e => { if (window.__cropModal) window.__cropModal.open(e.target) }}
+              onChange={e => { if (window.__cropModal) window.__cropModal.open(e.target); else { e.target.value=''; toast('Photo editor is still loading — try again', 'inf') } }}
             />
             <div>
               <div style={{ fontSize: 13, fontWeight: 600 }}>{esc(profile?.name || user?.email)}</div>
@@ -172,8 +185,8 @@ export default function Settings({ profile, onUpdate }) {
                 </button>
                 {profile?.photo_url && (
                   <button onClick={async () => {
-                    await onUpdate({ photo_url: '' })
-                    toast('Profile photo removed.', 'inf')
+                    const result = await onUpdate({ photo_url: '' })
+                    toast(result?.error ? 'Could not remove photo' : 'Profile photo removed.', result?.error ? 'er' : 'inf')
                   }} style={{ background: 'none', border: 'none', color: 'var(--red)', fontSize: 11, cursor: 'pointer', fontFamily: 'var(--fn)', minHeight: 40, padding: '10px 4px' }}>
                     Remove
                   </button>
@@ -340,7 +353,7 @@ export default function Settings({ profile, onUpdate }) {
 
       <div className="card m4">
         <div style={{ padding: '4px 18px', display: 'flex', flexDirection: 'column' }}>
-          <button type="button" className="cat-row" style={{ cursor: 'pointer', width: '100%', background: 'none', border: 'none', borderBottom: '1px solid var(--bd)', fontFamily: 'var(--fn)', textAlign: 'left', minHeight: 48 }} onClick={() => { if (window.__openExport) window.__openExport() }}>
+          <button type="button" className="cat-row" style={{ cursor: 'pointer', width: '100%', background: 'none', border: 'none', borderBottom: '1px solid var(--bd)', fontFamily: 'var(--fn)', textAlign: 'left', minHeight: 48 }} onClick={() => { if (window.__openExport) window.__openExport(); else toast('Export is still loading — try again', 'inf') }}>
             <div style={{ width: 12, height: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tx2)' }}>
               <Download size={14} />
             </div>
@@ -367,7 +380,7 @@ export default function Settings({ profile, onUpdate }) {
       <div className="card m4">
         <div className="ch">
           <div className="ct">Categories</div>
-          <button className="btn bs bsm" onClick={() => { if (window.__categoryModal) window.__categoryModal.open() }}>+ Add</button>
+          <button className="btn bs bsm" onClick={() => { if (window.__categoryModal) window.__categoryModal.open(); else toast('Category editor is still loading — try again', 'inf') }}>+ Add</button>
         </div>
         <div style={{ padding: '4px 18px' }}>
           {(profile?.categories || []).map(c => {
@@ -389,7 +402,7 @@ export default function Settings({ profile, onUpdate }) {
                   <CatIcon icon={c.icon} size={10} /> {c.name}
                 </span>
                 <div style={{ display: 'flex', gap: 4, marginLeft: 8 }}>
-                  <button type="button" className="ib" aria-label={`Edit category ${c.name}`} onClick={() => { if (window.__categoryModal) window.__categoryModal.open(c.id) }}>
+                  <button type="button" className="ib" aria-label={`Edit category ${c.name}`} onClick={() => { if (window.__categoryModal) window.__categoryModal.open(c.id); else toast('Category editor is still loading — try again', 'inf') }}>
                     <Pencil size={12} />
                   </button>
                   {!isDef && (
@@ -397,8 +410,8 @@ export default function Settings({ profile, onUpdate }) {
                       const confirmed = await window.__confirm(`Delete "${c.name}"?`, 'Delete Category')
                       if (!confirmed) return
                       const updated = (profile?.categories || []).filter(cat => cat.id !== c.id)
-                      await onUpdate({ categories: updated })
-                      toast('Deleted', 'inf')
+                      const result = await onUpdate({ categories: updated })
+                      toast(result?.error ? 'Could not delete category' : 'Deleted', result?.error ? 'er' : 'inf')
                     }}>
                       <Trash2 size={12} />
                     </button>
@@ -419,21 +432,21 @@ export default function Settings({ profile, onUpdate }) {
 
       <div className="card m4">
         <div style={{ padding: '4px 18px', display: 'flex', flexDirection: 'column' }}>
-          <a href="mailto:support@hourly.app" style={{ textDecoration: 'none' }} className="cat-row">
+          <a href="https://github.com/ethukuusollanum-sys/hourly-v1/issues" style={{ textDecoration: 'none' }} className="cat-row">
             <div style={{ width: 12, height: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tx2)' }}>
               <Mail size={14} />
             </div>
             <div style={{ flex: 1, fontSize: 13, fontWeight: 500, color: 'var(--tx)' }}>Contact Us</div>
             <ExternalLink size={12} color="var(--tx3)" />
           </a>
-          <a href="https://hourly.app/help" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }} className="cat-row">
+          <a href="https://github.com/ethukuusollanum-sys/hourly-v1" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }} className="cat-row">
             <div style={{ width: 12, height: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tx2)' }}>
               <HelpCircle size={14} />
             </div>
             <div style={{ flex: 1, fontSize: 13, fontWeight: 500, color: 'var(--tx)' }}>Help & Support</div>
             <ExternalLink size={12} color="var(--tx3)" />
           </a>
-          <a href="https://hourly.app/privacy" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }} className="cat-row">
+          <a href="https://github.com/ethukuusollanum-sys/hourly-v1" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }} className="cat-row">
             <div style={{ width: 12, height: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tx2)' }}>
               <Info size={14} />
             </div>

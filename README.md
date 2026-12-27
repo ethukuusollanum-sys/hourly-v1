@@ -1,125 +1,93 @@
 # ⏱ Hourly Tracker — Team Edition
 
-> React + Node.js + Supabase. Track every hour with your team.
+> React + Vite + Supabase. Track every hour, with overtime, editable breaks,
+> holiday/leave/day-off, team view, weekly reports and Excel export.
+> Summaries are generated locally in the browser (rule-based) — no AI API
+> key is used by the deployed app.
 
----
+Production: https://hourly-tracker-v1.vercel.app (Vercel, deploys from
+`main` of this repo; `vercel.json` builds `client/` and serves `client/dist`).
 
-## 📦 Project Structure
+## Project structure
 
 ```
-hourly-tracker/
-├── client/                  # React frontend (Vite)
-│   ├── public/
-│   │   ├── icons/           # App icons
-│   │   ├── manifest.json    # PWA manifest
-│   │   └── sw.js            # Service worker
-│   ├── src/
-│   │   ├── api/             # API calls to server
-│   │   ├── components/      # Shared components (Layout, modals)
-│   │   ├── config/          # Supabase client
-│   │   ├── context/         # Auth, Toast, Activities context
-│   │   ├── lib/             # Helpers, constants, theme
-│   │   ├── pages/           # Page components
-│   │   └── styles/          # CSS
-│   ├── index.html
-│   ├── package.json
-│   └── vite.config.js
-├── server/                  # Node.js Express backend
-│   ├── routes/
-│   │   └── api.js           # AI proxy, health check
-│   ├── index.js
-│   ├── package.json
-│   └── .env.example
-├── supabase/
-│   └── schema.sql           # Database schema + RLS policies
-├── package.json             # Root scripts (dev:all)
-└── .env.example
+├── client/            # React 18 + Vite frontend (the deployed app)
+│   ├── public/        # PWA manifest, service worker, icons
+│   └── src/
+│       ├── components/  # Layout, modals (log, adjust day, export, …)
+│       ├── config/      # Supabase client
+│       ├── context/     # Auth, Activities, Toast
+│       ├── hooks/       # Break sync, reminders, dialog focus
+│       ├── lib/         # Helpers + local summary provider
+│       └── pages/       # Dashboard, Daily Logs, Team, Weekly, Settings
+├── api/health.js      # Vercel serverless health endpoint (/api/health)
+├── supabase/schema.sql  # Tables, RLS policies, storage bucket, constraints
+├── server/            # LEGACY Express/Anthropic proxy — not deployed, not
+│                      # used by the client. Kept for reference only.
+└── qa-reports/        # QA analysis, test cases, bug/security/perf audits
 ```
 
----
+## Quick start
 
-## 🚀 Quick Start
+### 1. Create the Supabase project
 
-### 1. Create Supabase Project
+1. Create a project at [supabase.com](https://supabase.com).
+2. In **SQL Editor**, paste and run `supabase/schema.sql` (safe to re-run).
+   This creates the tables, RLS policies, the **`Avatar`** storage bucket
+   (exact name — the client uploads profile photos there) and constraints.
+   > Editing `schema.sql` does not change a live database. After pulling
+   > schema changes (e.g. the `work_start` column), re-run the file.
+3. **Authentication → Providers → Email**: enable it. Add your site URL
+   (e.g. `https://hourly-tracker-v1.vercel.app`) under
+   **Authentication → URL Configuration → Redirect URLs** so password-reset
+   links work.
+4. From **Project Settings → API**, copy the Project URL and the
+   **anon public** key.
 
-1. Go to [supabase.com](https://supabase.com) → Create a new project
-2. In **SQL Editor**, paste and run the contents of `supabase/schema.sql`
-3. Go to **Project Settings → API** and copy:
-   - `Project URL` → `VITE_SUPABASE_URL`
-   - `anon public key` → `VITE_SUPABASE_ANON_KEY`
-   - `service_role key` → `SUPABASE_SERVICE_ROLE_KEY`
-4. Create a **Storage bucket** called `avatars` (public) for profile photos
-5. Go to **Authentication → Providers → Email** and enable it
-6. (Optional) Go to **Authentication → Settings** and disable "Confirm email" or keep it on
-
-### 2. Configure Environment
+### 2. Configure the client environment
 
 ```bash
 cp .env.example client/.env
-cp .env.example server/.env
 ```
 
-Edit both `.env` files with your Supabase credentials.
+Fill in only:
 
-### 3. Install & Run
+```
+VITE_SUPABASE_URL=https://your-project.supabase.co
+VITE_SUPABASE_ANON_KEY=your-anon-key
+```
+
+⚠️ Anything prefixed `VITE_` is embedded in the browser bundle and visible
+to every visitor. **Never** put the `service_role` key (or any secret) in
+`client/.env`. The anon key is safe to expose because Row Level Security
+controls access.
+
+### 3. Install, test, run
 
 ```bash
-npm run install:all    # Install all dependencies (root + client + server)
-npm run dev            # Runs client (port 5173) + server (port 3001) concurrently
+cd client
+npm install
+npm test          # node:test unit tests (no extra dependencies)
+npm run lint
+npm run dev       # http://localhost:5173
+npm run build     # production build to client/dist
 ```
 
-Open **http://localhost:5173** in your browser.
+## Deployment (Vercel)
 
----
+Import this repo root as one project. `vercel.json` already sets the build
+command (`cd client && npm install && npm run build`), output directory
+(`client/dist`), SPA rewrite and security headers. Set the two
+`VITE_SUPABASE_*` environment variables in the Vercel project. Merges to
+`main` deploy to production; branch pushes get preview deployments.
+There is no separate server deployment.
 
-## 🌐 Deployment
-
-### Deploy to Vercel
-
-**Client:**
-- Import the `client/` folder as a new project
-- Set framework to Vite
-- Add environment variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
-
-**Server:**
-- Import the `server/` folder as a new project
-- Add environment variables: `ANTHROPIC_API_KEY`
-- Set build command to `npm install`
-- Set output directory to `.`
-
-Alternatively, deploy as a **monorepo** with a `vercel.json` at root.
-
-### Deploy to Netlify
-
-**Client:**
-- Set base directory to `client/`
-- Build command: `npm run build`
-- Publish directory: `client/dist`
-- Add environment variables for `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
-
-**Server:**
-- Use Netlify Functions or deploy separately
-
----
-
-## 🤖 AI Weekly Summaries
-
-The server proxies Anthropic API calls (protects your API key):
-1. Set `ANTHROPIC_API_KEY` in `server/.env`
-2. Get a key from [console.anthropic.com](https://console.anthropic.com)
-
----
-
-## 🛠 Tech Stack
+## Tech stack
 
 | Layer | Technology |
-|-------|------------|
-| Frontend | React 18, Vite, React Router, Lucide React |
-| Backend | Node.js, Express |
-| Database | Supabase (PostgreSQL + Auth) |
-| Storage | Supabase Storage (avatars) |
-| AI | Anthropic Claude (server-side proxy) |
-| Export | ExcelJS |
-| PWA | Service Worker + Manifest |
-
-<!-- Deployment trigger: P0 fixes merged in PR #1 (27 Dec 2026). -->
+|---|---|
+| Frontend | React 18, Vite, React Router, Lucide icons |
+| Backend | Supabase (PostgreSQL, Auth, Realtime, Storage) |
+| Summaries | Local rule-based provider (`client/src/lib/ai/providers/local.js`) |
+| Export | ExcelJS (lazy-loaded) |
+| PWA | Service worker + manifest |

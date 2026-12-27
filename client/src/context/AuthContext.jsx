@@ -9,19 +9,26 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    let authEventSeen = false
     supabase.auth.getSession().then(({ data: { session } }) => {
+      if (authEventSeen) return // a later auth event already decided state
       setSession(session)
       setUser(session?.user ?? null)
       setLoading(false)
       if (session?.user) saveToAccounts(session.user)
-    })
+    }).catch(() => { if (!authEventSeen) setLoading(false) })
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      authEventSeen = true
       setSession(session)
       setUser(session?.user ?? null)
       setLoading(false)
       if (session?.user && (_event === 'SIGNED_IN' || _event === 'TOKEN_REFRESHED')) {
         saveToAccounts(session.user)
+      }
+      if (_event === 'SIGNED_OUT') {
+        // Don't leave account names/emails/photos on a shared device.
+        try { localStorage.removeItem('ht_accounts') } catch {}
       }
     })
 
@@ -31,7 +38,7 @@ export function AuthProvider({ children }) {
   function saveToAccounts(supabaseUser) {
     try {
       const accs = JSON.parse(localStorage.getItem('ht_accounts') || '{}')
-      if (!accs[supabaseUser.id]) {
+      {
         accs[supabaseUser.id] = {
           uid: supabaseUser.id,
           name: supabaseUser.user_metadata?.name || supabaseUser.email?.split('@')[0] || 'User',

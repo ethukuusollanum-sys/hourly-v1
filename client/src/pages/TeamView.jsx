@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useActivities } from '../context/ActivitiesContext'
 import { supabase } from '../config/supabase'
-import { getToday, H, M, esc, timeToMin } from '../lib/helpers'
+import { getToday, H, M, esc, timeToMin, durationMins, isBreakActivity } from '../lib/helpers'
 import CatIcon from '../components/CatIcon'
 import { Users } from 'lucide-react'
 
@@ -11,6 +11,8 @@ export default function TeamView({ profile }) {
   const { activities } = useActivities()
   const [mates, setMates] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const loadSeq = useRef(0)
   const today = getToday()
   const categories = profile?.categories || []
 
@@ -19,38 +21,37 @@ export default function TeamView({ profile }) {
   }, [profile?.settings?.team])
 
   async function loadTeam() {
+    const seq = ++loadSeq.current
     setLoading(true)
+    setLoadError(false)
+    setMates([])
     const team = profile?.settings?.team
     if (!team) { setLoading(false); return }
 
-    const { data: profiles } = await supabase
+    const { data: profiles, error } = await supabase
       .from('profiles')
-      .select('*')
+      .select('id, name, email, photo_url, role:settings->>role')
       .eq('settings->>team', team)
 
-    if (!profiles) { setLoading(false); return }
+    if (seq !== loadSeq.current) return
+    if (error || !profiles) { setLoadError(true); setLoading(false); return }
 
-    const result = []
-    for (const p of profiles) {
-      if (p.id === user.id) continue
-      const { data: acts } = await supabase
-        .from('activities')
-        .select('*')
-        .eq('user_id', p.id)
-        .eq('date', today)
-        .order('created_at', { ascending: true })
-      result.push({
-        uid: p.id,
-        name: p.name,
-        email: p.email,
-        role: p.settings?.role || '',
-        photoURL: p.photo_url || '',
-        acts: acts || [],
-      })
-    }
-    setMates(result)
+    setMates(profiles.filter(p => p.id !== user.id).map(p => ({
+      uid: p.id,
+      name: p.name,
+      email: p.email,
+      role: p.role || '',
+      photoURL: p.photo_url || '',
+    })))
     setLoading(false)
   }
+
+  // Teammate rows come from the realtime activities context, so their logs
+  // update live instead of freezing at page mount.
+  const matesWithActs = mates.map(m => ({
+    ...m,
+    acts: activities.filter(a => a.user_id === m.uid && a.date === today),
+  }))
 
   const tn = profile?.settings?.team || 'My Team'
   const myActs = activities.filter(a => a.date === today && a.user_id === user.id)
@@ -61,10 +62,11 @@ export default function TeamView({ profile }) {
 
   function TeamCard({ name, email, role, acts, isMe, photoURL }) {
     const init = (name || '?').charAt(0).toUpperCase()
-    const last = acts.length ? [...acts].sort((a, b) =>
+    const workActs = acts.filter(a => !a.is_break)
+    const last = workActs.length ? [...workActs].sort((a, b) =>
       (a.created_at || '') < (b.created_at || '') ? -1 : 1
     ).pop() : null
-    const ttm = acts.reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
+    const ttm = workActs.reduce((s, a) => s + durationMins(a), 0)
     const nowMin = new Date().getHours() * 60 + new Date().getMinutes()
     const isA = acts.some(a => {
       if (a.is_break) return false
@@ -73,10 +75,7 @@ export default function TeamView({ profile }) {
       const dur = parseInt(a.duration) || 0
       return nowMin >= ws && nowMin < ws + dur
     })
-    const productive = acts.filter(a => {
-      const cat = categories.find(c => c.id === a.category)
-      return cat?.name !== 'Break'
-    }).length
+    const productive = acts.filter(a => !isBreakActivity(a, categories)).length
 
     return (
       <section className="tc">
@@ -96,7 +95,7 @@ export default function TeamView({ profile }) {
             </div>
           </div>
           <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: 20, fontWeight: 700, fontFamily: 'var(--mo)', color: 'var(--tx)' }}>{acts.length}</div>
+            <div style={{ fontSize: 20, fontWeight: 700, fontFamily: 'var(--mo)', color: 'var(--tx)' }}>{workActs.length}</div>
             <div style={{ fontSize: 10, color: 'var(--tx3)' }}>tasks</div>
           </div>
         </div>
@@ -158,11 +157,17 @@ export default function TeamView({ profile }) {
           isMe={true}
           photoURL={profile?.photo_url}
         />
-        {mates.map(m => (
+        {matesWithActs.map(m => (
           <TeamCard key={m.uid} {...m} isMe={false} />
         ))}
       </div>
-      {!mates.length && (
+      {loadError && !loading && (
+        <div className="card" style={{ padding: 24, textAlign: 'center' }}>
+          <div style={{ fontSize: '13.5px', fontWeight: 600, marginBottom: 8 }}>Couldn't load your team</div>
+          <button className="btn bs bsm" onClick={loadTeam}>Retry</button>
+        </div>
+      )}
+      {!mates.length && !loadError && (
         <div style={{
           marginTop: 16, padding: 22, background: 'var(--sf)',
           border: '1px dashed var(--bd2)', borderRadius: 'var(--r)',

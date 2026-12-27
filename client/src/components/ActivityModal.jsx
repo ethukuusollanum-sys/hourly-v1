@@ -3,7 +3,7 @@ import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
 import { supabase } from '../config/supabase'
 import { useAuth } from '../context/AuthContext'
-import { getToday, getSlotDuration, getSuggestedWorkStart, hasOverlapWithBreaks, parseSlot, timeToMin, minToString, getDaySchedule } from '../lib/helpers'
+import { getToday, getSlotDuration, getSuggestedWorkStart, hasOverlapWithBreaks, parseSlot, timeToMin, minToString, getDaySchedule, getBreakSlots, durationMins } from '../lib/helpers'
 import { X, ChevronDown } from 'lucide-react'
 import CatIcon from './CatIcon'
 import useDialogFocus from '../hooks/useDialogFocus'
@@ -49,17 +49,12 @@ export default function ActivityModal({ profile }) {
 
   const breakTotal = useMemo(() => {
     if (!slot) return 0
-    const { start: ss, end: se } = parseSlot(slot)
-    const sMin = timeToMin(ss), eMin = timeToMin(se)
-    return (breakConfigs || []).reduce((sum, bc) => {
-      if (!bc.start || !bc.end) return sum
-      const over = Math.min(timeToMin(bc.end), eMin) - Math.max(timeToMin(bc.start), sMin)
-      return sum + Math.max(0, over)
-    }, 0)
+    // getBreakSlots merges overlapping breaks (no double-count).
+    return getBreakSlots({ breakSlots: breakConfigs }, [slot])[0]?.duration || 0
   }, [slot, breakConfigs])
 
   const logTotal = useMemo(() =>
-    slotLogs.reduce((s, a) => s + (a.duration || 0), 0),
+    slotLogs.reduce((s, a) => s + durationMins(a), 0),
     [slotLogs]
   )
 
@@ -80,15 +75,20 @@ export default function ActivityModal({ profile }) {
     return null
   }, [slot, workStartMin, workEndMin, durNum, breakConfigs])
 
-  const timeFormatValid = workStart ? /^\d{2}:\d{2}$/.test(workStart) : false
+  const timeFormatValid = workStart ? /^([01]\d|2[0-3]):[0-5]\d$/.test(workStart) : false
   const startBeforeSlot = workStartMin !== null && slot ? timeToMin(parseSlot(slot).start) > workStartMin : false
   const startAfterSlotEnd = workStartMin !== null && slot ? workStartMin >= timeToMin(parseSlot(slot).end) : false
   const endAfterSlot = workEndMin !== null && slot ? workEndMin > timeToMin(parseSlot(slot).end) : false
 
+  const overlapsLog = workStartMin !== null && durNum > 0 && slotLogs.some(a => {
+    if (!a.work_start) return false
+    const ls = timeToMin(a.work_start)
+    return workStartMin < ls + durationMins(a) && workEndMin > ls
+  })
   const exceedsRemaining = durNum > remaining
   const isOverLimit = durNum > slotLimit || exceedsRemaining
   const afterThisLog = Math.max(0, remaining - durNum)
-  const canSave = name.trim() && durNum > 0 && timeFormatValid && !overlapError && !exceedsRemaining && !endAfterSlot
+  const canSave = name.trim() && durNum > 0 && timeFormatValid && !overlapError && !overlapsLog && !exceedsRemaining && !endAfterSlot && !startBeforeSlot && !startAfterSlotEnd && !(slotDate && slotDate > getToday())
 
   // Recognition over recall: most recent distinct tasks, tap to reuse.
   const recentTasks = useMemo(() => {
@@ -116,6 +116,8 @@ export default function ActivityModal({ profile }) {
     : exceedsRemaining ? `Duration exceeds ${remaining}m free`
     : !timeFormatValid ? 'Set a valid start time (HH:MM) in Details'
     : overlapError ? 'Overlaps your scheduled break — adjust start time in Details'
+    : overlapsLog ? 'Overlaps another log in this slot — adjust start time in Details'
+    : startBeforeSlot || startAfterSlotEnd ? 'Start time is outside this slot — adjust in Details'
     : endAfterSlot ? 'Ends after this slot — shorten duration or adjust start time'
     : slotDate && slotDate > getToday() ? 'Future date logs cannot be added'
     : null
@@ -156,14 +158,8 @@ export default function ActivityModal({ profile }) {
       setNotes(editData.notes || '')
       setSlotDate(editData.date)
     } else {
-      const { start: ss, end: se } = parseSlot(slotVal)
-      const sMin = timeToMin(ss), eMin = timeToMin(se)
-      const brkMins = (dayBreaks || []).reduce((sum, bc) => {
-        if (!bc.start || !bc.end) return sum
-        const over = Math.min(timeToMin(bc.end), eMin) - Math.max(timeToMin(bc.start), sMin)
-        return sum + Math.max(0, over)
-      }, 0)
-      const logMins = existLogs.reduce((s, a) => s + (a.duration || 0), 0)
+      const brkMins = getBreakSlots({ breakSlots: dayBreaks }, [slotVal])[0]?.duration || 0
+      const logMins = existLogs.reduce((s, a) => s + durationMins(a), 0)
       const used = Math.max(0, limit - brkMins - logMins)
       const suggested = getSuggestedWorkStart(slotVal, dayBreaks, existLogs, 1)
       setEditId(null)
@@ -219,6 +215,8 @@ export default function ActivityModal({ profile }) {
     if (dur <= 0) { toast('Duration must be greater than 0', 'er'); return }
     if (!workStart.trim()) { toast('Work start time is required', 'er'); return }
     if (overlapError) { toast(overlapError, 'er'); return }
+    if (overlapsLog) { toast('Overlaps another log in this slot', 'er'); return }
+    if (startBeforeSlot || startAfterSlotEnd || endAfterSlot) { toast('Log must fit inside this slot', 'er'); return }
     if (dur > remaining) { toast('Duration exceeds available time in this slot', 'er'); return }
     if (!slotDate) { toast('Date is required', 'er'); return }
     if (slotDate > getToday()) { toast('Future date logs cannot be added', 'er'); return }
@@ -255,7 +253,7 @@ export default function ActivityModal({ profile }) {
             ;({ data, error } = await supabase.from('activities').insert(rest).select().single())
           }
         if (error) throw error
-        setActivities(prev => [...prev, data])
+        setActivities(prev => prev.some(a => a.id === data.id) ? prev : [...prev, data])
         toast('Logged', 'ok')
       }
       closeModal()
@@ -273,6 +271,8 @@ export default function ActivityModal({ profile }) {
     if (!error) {
       setActivities(prev => prev.filter(a => a.id !== id))
       toast('Deleted', 'inf')
+    } else {
+      toast('Could not delete. Check your connection.', 'er')
     }
   }
 

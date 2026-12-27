@@ -10,6 +10,8 @@ export default function ConfirmModal() {
 
   const confirm = useCallback((message, title = 'Confirm', confirmLabel = 'Delete', type = 'danger', cancelLabel = 'Cancel') => {
     return new Promise((resolve) => {
+      // A second confirm must not orphan the first promise.
+      resolveRef.current?.(false)
       resolveRef.current = resolve
       setState({ isOpen: true, message, title, confirmLabel, type, cancelLabel })
     })
@@ -29,21 +31,21 @@ export default function ConfirmModal() {
   useEffect(() => {
     if (!state.isOpen) return
     function handleKey(e) {
-      if (e.key === 'Escape') handleCancel()
+      if (e.key === 'Escape') { e.stopPropagation(); handleCancel() }
       // No global Enter handler: Enter activates the focused button only,
       // so a stray keypress can never confirm a destructive action.
     }
-    window.addEventListener('keydown', handleKey)
-    return () => window.removeEventListener('keydown', handleKey)
+    window.addEventListener('keydown', handleKey, true)
+    return () => window.removeEventListener('keydown', handleKey, true)
   }, [state.isOpen])
 
   function handleConfirm() {
-    resolveRef.current?.(true)
+    const resolve = resolveRef.current; resolveRef.current = null; resolve?.(true)
     setState({ isOpen: false, message: '', title: 'Confirm', confirmLabel: 'Delete', type: 'danger', cancelLabel: 'Cancel' })
   }
 
   function handleCancel() {
-    resolveRef.current?.(false)
+    const resolve = resolveRef.current; resolveRef.current = null; resolve?.(false)
     setState({ isOpen: false, message: '', title: 'Confirm', confirmLabel: 'Delete', type: 'danger', cancelLabel: 'Cancel' })
   }
 

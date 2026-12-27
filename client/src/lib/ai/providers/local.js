@@ -1,4 +1,4 @@
-import { localDateString, isBreakActivity } from '../../helpers.js'
+import { localDateString, isBreakActivity, durationMins, getDaySchedule } from '../../helpers.js'
 
 export default {
   name: 'local',
@@ -16,7 +16,7 @@ function fmt(val) {
 }
 
 function getCategoryName(catId, categories) {
-  const c = categories.find(x => x.id === catId)
+  const c = (Array.isArray(categories) ? categories : []).find(x => x.id === catId)
   return c ? c.name : catId
 }
 
@@ -51,20 +51,26 @@ function getDatesInRange(start, end) {
   return dates
 }
 
-function getScheduledBreakMins(settings) {
-  const breakConfigs = settings?.breakSlots || []
-  if (!breakConfigs.length) return 0
-  const workStart = settings?.workStart || '09:00'
-  const workEnd = settings?.workEnd || '18:00'
-  const startMin = timeToMin(workStart)
-  const endMin = timeToMin(workEnd)
+function getScheduledBreakMins(settings, dates) {
+  // Per-date: holiday/leave/day-off contributes 0; edited/skipped breaks and
+  // overtime days use that day's effective schedule, not the usual one.
   let total = 0
-  for (const b of breakConfigs) {
-    const bs = timeToMin(b.start)
-    const be = timeToMin(b.end)
-    const clampedStart = Math.max(bs, startMin)
-    const clampedEnd = Math.min(be, endMin)
-    if (clampedEnd > clampedStart) total += clampedEnd - clampedStart
+  for (const date of dates || []) {
+    const sched = getDaySchedule(settings, date)
+    if (!sched.isWorkingDay) continue
+    const startMin = timeToMin(sched.workStart)
+    const endMin = timeToMin(sched.workEnd)
+    const windows = (sched.breakSlots || [])
+      .filter(b => b?.start && b?.end)
+      .map(b => ({ start: Math.max(timeToMin(b.start), startMin), end: Math.min(timeToMin(b.end), endMin) }))
+      .filter(w => w.end > w.start)
+      .sort((a, b) => a.start - b.start)
+    let mergedEnd = -1
+    for (const w of windows) {
+      const from = Math.max(w.start, mergedEnd)
+      if (w.end > from) total += w.end - from
+      mergedEnd = Math.max(mergedEnd, w.end)
+    }
   }
   return total
 }
@@ -81,8 +87,7 @@ export function computeStats(activities, categories, settings, dateRange) {
   const workingDays = settings?.workingDays || [1, 2, 3, 4, 5, 6]
   const workingDates = allDates.filter(d => workingDays.includes(new Date(d + 'T12:00:00').getDay()))
   const weekLen = allDates.length
-  const schedBreakMinsPerDay = getScheduledBreakMins(settings)
-  const schedBreakMins = schedBreakMinsPerDay * workingDates.length
+  const schedBreakMins = getScheduledBreakMins(settings, workingDates)
 
   const timeLog = []
   const byDate = {}
@@ -96,8 +101,9 @@ export function computeStats(activities, categories, settings, dateRange) {
   let sessionDurs = []
   let breakDurs = []
 
-  for (const a of activities) {
-    const dur = parseInt(a.duration) || 60
+  for (const a of activities || []) {
+    if (!a || a.date < start || a.date > end) continue
+    const dur = durationMins(a)
     const isBreak = isBreakActivity(a, categories)
 
     if (isBreak) {
@@ -120,7 +126,7 @@ export function computeStats(activities, categories, settings, dateRange) {
 
     byActivity[a.name] = (byActivity[a.name] || 0) + 1
 
-    if (a.slot) {
+    if (a.slot && !isBreak) {
       const startH = parseInt(a.slot.split(' - ')[0]?.split(':')[0])
       if (!isNaN(startH)) {
         byHour[startH] = (byHour[startH] || 0) + dur
@@ -139,7 +145,8 @@ export function computeStats(activities, categories, settings, dateRange) {
   const activeDays = Object.keys(byDate).length
   const dayMins = allDates.map(d => (byDate[d]?.work || 0) + (byDate[d]?.break || 0))
   const maxDayMins = Math.max(...dayMins, 0)
-  const minDayMins = activeDays > 0 ? Math.min(...dayMins.filter(m => m > 0), 0) : 0
+  const positiveDayMins = dayMins.filter(m => m > 0)
+  const minDayMins = positiveDayMins.length ? Math.min(...positiveDayMins) : 0
   const maxDayIdx = dayMins.indexOf(maxDayMins)
   const minDayIdx = activeDays > 0 ? dayMins.indexOf(minDayMins) : -1
 
@@ -163,7 +170,7 @@ export function computeStats(activities, categories, settings, dateRange) {
     const prev = timeLog[i - 1]
     const cur = timeLog[i]
     if (prev.date === cur.date && prev.time > 0 && cur.time > 0) {
-      const gap = cur.time - (prev.time + (prev.isBreak ? 0 : (sessionDurs[0] || 60)))
+      const gap = cur.time - (prev.time + prev.dur)
       if (gap > 15 && gap < 240) {
         idleGaps++
         idleMins += gap
@@ -171,7 +178,7 @@ export function computeStats(activities, categories, settings, dateRange) {
     }
   }
 
-  const datesWorked = Object.keys(byDate).filter(d => (byDate[d]?.work || 0) > 0)
+  const datesWorked = Object.keys(byDate).filter(d => (byDate[d]?.work || 0) > 0).sort()
   const workMinsByDay = datesWorked.map(d => byDate[d]?.work || 0)
   const avgDailyWork = datesWorked.length > 0 ? Math.round(totalWork / datesWorked.length) : 0
 
@@ -237,7 +244,7 @@ function buildDailySummary(s, categories) {
   const parts = [`[Daily Productivity Summary - ${dateLabel}]`]
   parts.push('')
   parts.push(`You completed ${s.workSessions} work sessions totaling ${timeStr(s.totalWork)}.`)
-  parts.push(`You spent ${timeStr(s.totalBreak)} on breaks (${timeStr(s.schedBreakMins)} scheduled + ${timeStr(s.totalBreakLogged)} logged),`)
+  parts.push(`You spent ${timeStr(s.totalBreak)} on breaks (${timeStr(s.schedBreakMins)} scheduled),`)
   parts.push(`resulting in a productivity ratio of ${s.focusScore}%.`)
   if (s.mostActiveHour !== null) {
     parts.push(`Your most productive period was around ${hourLabel(s.mostActiveHour)},`)
@@ -276,7 +283,7 @@ function buildWeeklySummary(s, categories) {
     parts.push(`Your peak productivity hour was ${hourLabel(s.mostActiveHour)}.`)
   }
 
-  parts.push(`Break time totaled ${timeStr(s.totalBreak)} (${timeStr(s.schedBreakMins)} scheduled + ${timeStr(s.totalBreakLogged)} actual).`)
+  parts.push(`Break time totaled ${timeStr(s.totalBreak)} (${timeStr(s.schedBreakMins)} scheduled).`)
   parts.push(`Your focus score averaged ${s.focusScore}% across the period.`)
 
   if (s.mostFrequent) {

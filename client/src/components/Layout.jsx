@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { supabase } from '../config/supabase'
 import { esc, loadMode } from '../lib/helpers'
-import { LayoutDashboard, CalendarDays, Users, BarChart2, Settings, Download, LogOut, ChevronsUpDown, Timer, X, SquareArrowOutUpRight, RefreshCw } from 'lucide-react'
+import { LayoutDashboard, CalendarDays, Users, BarChart2, Settings, Download, LogOut, ChevronsUpDown, Timer, X, SquareArrowOutUpRight, RefreshCw, Menu } from 'lucide-react'
 import ActivityModal from './ActivityModal'
 import ConfirmModal from './ConfirmModal'
 // Heavy/occasional modals split out of the main bundle. They still mount
@@ -92,8 +92,8 @@ export default function Layout({ children, profile, onProfileUpdate }) {
   }
 
   async function doLogout() {
-    await supabase.auth.signOut()
-    toast('Signed out', 'inf')
+    const { error } = await supabase.auth.signOut()
+    toast(error ? 'Could not sign out' : 'Signed out', error ? 'er' : 'inf')
   }
 
   let pageTitle = 'Dashboard'
@@ -147,7 +147,7 @@ export default function Layout({ children, profile, onProfileUpdate }) {
           </button>
         </nav>
         <div className="sf">
-          <button className="btn bs bfw bsm" onClick={() => { if (window.__openExport) window.__openExport() }} style={{ marginBottom: 4, gap: 6 }}>
+          <button className="btn bs bfw bsm" onClick={() => { if (window.__openExport) window.__openExport(); else toast('Export is still loading — try again', 'inf') }} style={{ marginBottom: 4, gap: 6 }}>
             <Download size={13} aria-hidden="true" /> Export Report
           </button>
           <button type="button" className="up" style={{ cursor: 'pointer', width: '100%', textAlign: 'left', fontFamily: 'var(--fn)' }}
@@ -170,6 +170,11 @@ export default function Layout({ children, profile, onProfileUpdate }) {
       <main id="main-content" tabIndex={-1}>
         <div className="bar">
           <div className="mo" style={{ alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+            <button type="button" className="ib" aria-label={sidebarOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(v => !v)}
+              style={{ width: 40, height: 40, flexShrink: 0 }}>
+              {sidebarOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
+            </button>
             <div style={{
               width: 28, height: 28, borderRadius: 8,
               background: 'var(--ac)', display: 'flex',
@@ -228,7 +233,7 @@ export default function Layout({ children, profile, onProfileUpdate }) {
       )}
 
       {updateAvailable && (
-        <div id="install-banner" role="alert">
+        <div id="update-banner" role="alert">
           <div className="install-banner-inner" style={{ gap: 12 }}>
             <span style={{ width: 28, height: 28, borderRadius: 8, background: 'var(--acbg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <RefreshCw size={14} color="var(--ac)" aria-hidden="true" />

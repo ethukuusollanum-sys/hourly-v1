@@ -27,9 +27,9 @@ export default function AuthPage() {
 
   async function doLogin() {
     setError('')
-    if (!email || !password) { setError('Please fill in all fields.'); return }
+    if (!email.trim() || !password) { setError('Please fill in all fields.'); return }
     setLoading(true)
-    const { error: err } = await supabase.auth.signInWithPassword({ email, password })
+    const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
     if (err) {
       setError(friendlyErr(err.code || err.message))
       setNeedsVerify(err.code === 'email_not_confirmed')
@@ -39,14 +39,14 @@ export default function AuthPage() {
 
   async function doSignup() {
     setError('')
-    if (!name) { setError('Please enter your name.'); return }
+    if (!name.trim()) { setError('Please enter your name.'); return }
     if (!email || !email.includes('@')) { setError('Please enter a valid email.'); return }
     if (password.length < 6) { setError('Password must be at least 6 characters.'); return }
     setLoading(true)
     const { error: err, data } = await supabase.auth.signUp({
-      email,
+      email: email.trim(),
       password,
-      options: { data: { name } },
+      options: { data: { name: name.trim() } },
     })
     if (err) {
       setError(friendlyErr(err.code || err.message))
@@ -59,7 +59,7 @@ export default function AuthPage() {
       setLoading(false)
       return
     }
-    setVfyEmail(email)
+    setVfyEmail(email.trim())
     setPanel('verify')
     startResendTimer()
     toast('Verification email sent! Check your inbox.', 'ok')
@@ -70,7 +70,7 @@ export default function AuthPage() {
     setError('')
     if (!email || !email.includes('@')) { setError('Please enter a valid email.'); return }
     setLoading(true)
-    const { error: err } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), {
       redirectTo: window.location.origin + '/',
     })
     if (err) {
@@ -82,9 +82,9 @@ export default function AuthPage() {
     setLoading(false)
   }
 
-  async function resendVerification() {
+  async function resendVerification(targetEmail) {
     setLoading(true)
-    const { error: err } = await supabase.auth.resend({ type: 'signup', email: vfyEmail || email })
+    const { error: err } = await supabase.auth.resend({ type: 'signup', email: targetEmail || vfyEmail || email.trim() })
     if (err) { toast(friendlyErr(err.code || err.message), 'er') }
     else { toast('Verification email resent!', 'ok') }
     startResendTimer()
@@ -128,7 +128,7 @@ export default function AuthPage() {
                   <div className="iw hic">
                     <span className="iic"><Mail size={15} color="var(--tx3)" aria-hidden="true" /></span>
                     <input id="login-email" type="email" placeholder="you@company.com" autoComplete="email"
-                      value={email} onChange={e => setEmail(e.target.value)}
+                      value={email} onChange={e => { setEmail(e.target.value); setNeedsVerify(false); setError('') }}
                       onKeyDown={e => { if (e.key === 'Enter') doLogin() }} />
                   </div>
                 </div>
@@ -146,7 +146,7 @@ export default function AuthPage() {
                 </div>
                 {error && <div className="errmsg m3" role="alert">{error}</div>}
                 {needsVerify && (
-                  <button className="btn bs bfw" style={{ marginBottom: 10 }} onClick={resendVerification} disabled={loading || resendTimer > 0}>
+                  <button className="btn bs bfw" style={{ marginBottom: 10 }} onClick={() => resendVerification(email.trim())} disabled={loading || resendTimer > 0}>
                     {resendTimer > 0 ? `Resend verification in ${resendTimer}s` : `Resend verification email to ${email}`}
                   </button>
                 )}
@@ -233,7 +233,7 @@ export default function AuthPage() {
                 <button className="btn bp bfw" onClick={() => { setPanel('login'); setError('') }} style={{ marginBottom: 8 }}>
                   I've verified — Sign in
                 </button>
-                <button className="btn bs bfw" onClick={resendVerification} disabled={loading || resendTimer > 0}>
+                <button className="btn bs bfw" onClick={() => resendVerification()} disabled={loading || resendTimer > 0}>
                   <Send size={13} />
                   {loading ? 'Sending…' : resendTimer > 0 ? `Resend in ${resendTimer}s` : 'Resend Email'}
                 </button>

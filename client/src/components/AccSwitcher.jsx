@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { X, Plus, LogOut, CheckCircle, ArrowRight } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
 import useDialogFocus from '../hooks/useDialogFocus'
@@ -5,6 +6,7 @@ import useDialogFocus from '../hooks/useDialogFocus'
 export default function AccSwitcher({ accounts, currentUid, onClose, onLogout, currentUser }) {
   const { toast } = useToast()
   const modalRef = useDialogFocus(true, onClose)
+  const [list, setList] = useState(accounts)
 
   function saveAccount() {
     if (!currentUser?.uid) return
@@ -26,6 +28,7 @@ export default function AccSwitcher({ accounts, currentUid, onClose, onLogout, c
       const accs = JSON.parse(localStorage.getItem('ht_accounts') || '{}')
       delete accs[uid]
       localStorage.setItem('ht_accounts', JSON.stringify(accs))
+      setList(prev => prev.filter(a => a.uid !== uid))
       toast('Account removed', 'inf')
     } catch {}
   }
@@ -43,11 +46,11 @@ export default function AccSwitcher({ accounts, currentUid, onClose, onLogout, c
           </button>
         </div>
         <div className="mb2" id="acc_list">
-          {!accounts.length ? (
+          {!list.length ? (
             <div style={{ color: 'var(--tx3)', fontSize: 13, textAlign: 'center', padding: 10 }}>
               No saved accounts.
             </div>
-          ) : accounts.map(a => {
+          ) : list.map(a => {
             const isCurr = a.uid === currentUid
             return (
               <div key={a.uid} className={`acc-item${isCurr ? ' curr' : ''}`}
@@ -76,6 +79,7 @@ export default function AccSwitcher({ accounts, currentUid, onClose, onLogout, c
                   title="Remove"
                   aria-label={`Remove ${a.name}`}
                   onClick={(e) => { e.stopPropagation(); removeAccount(a.uid) }}
+                  onKeyDown={(e) => e.stopPropagation()}
                 >
                   <X size={12} />
                 </button>

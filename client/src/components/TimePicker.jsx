@@ -29,6 +29,8 @@ function to12(v) {
 export default function TimePicker({ value, onChange, placeholder, style, id, ariaLabel }) {
   const inputRef = useRef(null)
   const fpRef = useRef(null)
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
 
   useEffect(() => {
     if (!inputRef.current) return
@@ -39,7 +41,7 @@ export default function TimePicker({ value, onChange, placeholder, style, id, ar
       time_24hr: false,
       defaultDate: value ? to12(value) : undefined,
       onChange: (_, dateStr) => {
-        onChange?.(to24(dateStr))
+        onChangeRef.current?.(to24(dateStr))
       },
       onClose: () => {
         inputRef.current?.blur()
@@ -49,9 +51,9 @@ export default function TimePicker({ value, onChange, placeholder, style, id, ar
   }, [])
 
   useEffect(() => {
-    if (fpRef.current && value) {
-      fpRef.current.setDate(to12(value), false)
-    }
+    if (!fpRef.current) return
+    if (value) fpRef.current.setDate(to12(value), false)
+    else fpRef.current.clear(false)
   }, [value])
 
   return (
