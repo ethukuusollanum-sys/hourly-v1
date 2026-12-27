@@ -6,6 +6,7 @@ import { THEMES, DAYS, applyTheme, applyMode, loadMode, esc, hexToRgba } from '.
 import { Camera, LogOut, Pencil, Trash2, Download, HelpCircle, Mail, Info, ExternalLink, SwitchCamera, Sun, Moon, X } from 'lucide-react'
 import TimePicker from '../components/TimePicker'
 import CatIcon from '../components/CatIcon'
+import TeamSettings from '../components/TeamSettings'
 
 export default function Settings({ profile, onUpdate }) {
   const { user } = useAuth()
@@ -92,9 +93,14 @@ export default function Settings({ profile, onUpdate }) {
   }
 
   async function saveSettings() {
+    // Legacy mode only: in membership mode access comes from
+    // team_members and the name is display-only (see TeamSettings).
+    // We can't cheaply know the mode here, so only warn when the name
+    // was hand-edited away from the saved value AND differs from any
+    // team the user just created/joined (which syncs both together).
     if (teamChanged && window.__confirm) {
       const ok = await window.__confirm(
-        'Changing your team name changes who can see your logs in Team View. Continue?',
+        'Changing your team name changes who can see your logs in Team View (legacy mode). Continue?',
         'Change team?')
       if (!ok) return
     }
@@ -285,22 +291,14 @@ export default function Settings({ profile, onUpdate }) {
         </div>
       </div>
 
-      <div className="card m4">
-        <div className="ch"><div className="ct">Team</div></div>
-        <div style={{ padding: 18 }}>
-          <div className="fd"><label htmlFor="set-team">Team / Workspace Name</label>
-            <input id="set-team" type="text" value={team} onChange={e => { setTeam(e.target.value); markDirty() }} />
-          </div>
-          <div style={{ fontSize: '11.5px', color: 'var(--tx3)', marginTop: 7 }}>
-            Same team name = shared Team View.
-          </div>
-          {teamChanged && (
-            <div role="alert" style={{ fontSize: '11.5px', color: 'var(--or)', marginTop: 7 }}>
-              Changing your team changes who can see your logs in Team View.
-            </div>
-          )}
-        </div>
-      </div>
+      <TeamSettings
+        profile={profile}
+        onUpdate={onUpdate}
+        team={team}
+        setTeam={setTeam}
+        markDirty={markDirty}
+        teamChanged={teamChanged}
+      />
 
       <h2 style={{ fontSize: 11, fontWeight: 700, color: 'var(--tx3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 10, marginTop: 24 }}>Working Schedule</h2>
       <div className="card m4">

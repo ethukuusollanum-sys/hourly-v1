@@ -18,7 +18,7 @@ Production: https://hourly-tracker-v1.vercel.app (Vercel, deploys from
 │       ├── config/      # Supabase client
 │       ├── context/     # Auth, Activities, Toast
 │       ├── hooks/       # Break sync, reminders, dialog focus
-│       ├── lib/         # Helpers + local summary provider
+│       ├── lib/         # Helpers, team membership, local summary
 │       └── pages/       # Dashboard, Daily Logs, Team, Weekly, Settings
 ├── api/health.js      # Vercel serverless health endpoint (/api/health)
 ├── supabase/schema.sql  # Tables, RLS policies, storage bucket, constraints
@@ -81,6 +81,24 @@ command (`cd client && npm install && npm run build`), output directory
 `VITE_SUPABASE_*` environment variables in the Vercel project. Merges to
 `main` deploy to production; branch pushes get preview deployments.
 There is no separate server deployment.
+
+## Teams & join codes
+
+Team access is membership-based: `teams` + `team_members` tables, RLS
+co-membership checks, and 8-character join codes (Settings → Team:
+create a team, share its code, join with a code, leave; owners can
+regenerate the code). The team **name** alone grants nothing —
+`settings.team` is display-only.
+
+**Migration rollout order matters** (existing deployments):
+1. Deploy this client first — it is dual-mode and falls back to legacy
+   `settings.team` string matching while the `teams` tables don't exist.
+2. Then run `supabase/schema.sql` in the Supabase SQL Editor (idempotent;
+   backfills one team per existing team-name string).
+3. Verify with two accounts per `supabase/TEAM-MIGRATION.md`
+   (create/join/leave, and that changing `settings.team` grants nothing).
+
+Fresh installs just run `schema.sql` once, as in Quick start above.
 
 ## Tech stack
 

@@ -25,23 +25,43 @@
   React text escaping relied on (removed double-escaping `esc()`).
   Excel export writes strings via ExcelJS (not formulas).
 
-## Blocked P1 — team access model (do not half-implement)
-Current: `settings.team` free text; RLS SELECT on profiles+activities for
-anyone whose team string matches. Guessing/typing a team name (e.g. a company
-name) grants read of teammates' emails, settings and full history. No invite,
-approval, or revocation.
-**Migration plan** (needs owner + product decisions):
-1. Tables: `teams(id, name, created_by)`, `team_members(team_id, user_id,
-   role, status invited/active, invited_by, created_at)`, PK (team_id,user_id).
-2. Backfill: one team per distinct non-empty `settings.team`; members = users
-   with that string, status active (owner confirms list before enforcing).
-3. RLS: replace string-match policies with membership checks via
-   `is_team_member(team_id)` SECURITY DEFINER; profiles readable only by
-   self + active co-members; activities likewise. Keep own-row policies.
-4. Client: team create/invite/accept/leave UI; Settings team field becomes
-   membership management; onboarding creates private team row.
-5. Rollout: ship schema + dual-read, backfill, verify counts, then enforce
-   new policies and drop string matching. Test with two test accounts first.
+## Team access model — migration implemented (rollout pending)
+Was: `settings.team` free text; RLS SELECT on profiles+activities for
+anyone whose team string matches — guessing a team name granted read of
+teammates' emails, settings and full history, with no invite/revocation.
+
+Now implemented (dual-mode client + `supabase/schema.sql` +
+`supabase/TEAM-MIGRATION.md` runbook):
+- `teams(id, name, join_code unique, created_by)` +
+  `team_members(team_id, user_id, role owner/member)`, PK (team_id,user_id).
+- RLS: teams visible to members only; **no INSERT policy on
+  team_members** — membership is created only via SECURITY DEFINER RPCs
+  `create_team` / `join_team_by_code` (teams cannot be enumerated;
+  knowing a team id is not enough to join), `regenerate_join_code`
+  (owner-only), `leave_team` (promotes earliest member / deletes empty
+  team). Helpers `is_team_member` / `is_team_owner` /
+  `shares_team_with` are SECURITY DEFINER with `SET search_path`.
+- Profiles/activities teammate SELECT now requires co-membership;
+  `current_team()` and string matching are dropped. Backfill: one team
+  per distinct non-empty `settings.team` (incl. personal `team-xxxxxx`),
+  earliest profile = owner, runs only while no teams exist (idempotent).
+- Client (`client/src/lib/team.js`): detects membership mode by probing
+  `team_members` (missing-table errors => legacy string mode, behaviour
+  unchanged; transient errors fail closed to solo and are not cached).
+  Settings → Team manages create/join-by-code/copy/regenerate/leave
+  (one team at a time in UI); onboarding auto-creates a private team in
+  membership mode. `settings.team` kept as display name only.
+- **Rollout order**: deploy client FIRST, then run `schema.sql`, then
+  two-account verification (create/join/leave; changing `settings.team`
+  grants nothing). See `supabase/TEAM-MIGRATION.md`. SQL was syntax- and
+  plpgsql-parse-checked locally (pglast); it has NOT been executed
+  against a live Supabase project — owner verification is required.
+- Residual: join code is a bearer credential (32^8 space, no in-DB rate
+  limiting on guesses); profile rows are fully readable by co-members
+  (RLS is row-level — email/settings columns included) though the
+  client selects minimal columns. A column-restricted view is future
+  work. Also update the schema-hardening bullet above: `current_team()`
+  is superseded by the membership helpers.
 
 ## Not added: CSP
 A correct CSP must allow: inline boot-watchdog script + inline styles
