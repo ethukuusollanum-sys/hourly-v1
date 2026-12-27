@@ -259,10 +259,10 @@ export default function ExportModal({ profile }) {
       <div className="modal modal-lg" ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Export Report" onClick={e => e.stopPropagation()}>
         <div className="mh">
           <div>
-            <div className="mt2">Export Report</div>
+            <h2 className="mt2">Export Report</h2>
             <div className="ms">Choose what to include</div>
           </div>
-          <button className="ib" onClick={() => setOpen(false)} style={{ width: 28, height: 28 }} aria-label="Close">
+          <button className="ib" onClick={() => setOpen(false)} aria-label="Close">
             <X size={15} />
           </button>
         </div>

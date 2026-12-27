@@ -55,12 +55,12 @@ export default function ConfirmModal() {
     <div className="ov" onClick={handleCancel}>
       <div className="modal modal-sm" ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="confirm-title" onClick={e => e.stopPropagation()} style={{ animation: 'su .25s ease' }}>
         <div className="mh" style={{ border: 'none', paddingBottom: 0 }}>
-          <div id="confirm-title" className="mt2" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ width: 32, height: 32, borderRadius: 10, background: state.type === 'danger' ? 'rgba(244,63,94,.12)' : 'rgba(249,115,22,.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <h2 id="confirm-title" className="mt2" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ width: 32, height: 32, borderRadius: 10, background: state.type === 'danger' ? 'color-mix(in srgb, var(--red) 12%, transparent)' : 'color-mix(in srgb, var(--or) 12%, transparent)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <AlertTriangle size={16} color={state.type === 'danger' ? 'var(--red)' : 'var(--or)'} />
             </span>
             {state.title}
-          </div>
+          </h2>
           <button className="ib" onClick={handleCancel} aria-label="Close"><X size={16} /></button>
         </div>
         <div className="mb2" style={{ paddingTop: 8 }}>

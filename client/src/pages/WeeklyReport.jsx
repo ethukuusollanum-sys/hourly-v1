@@ -177,7 +177,7 @@ export default function WeeklyReport({ profile }) {
   return (
     <div>
       <h1 className="sr-only">Weekly Report</h1>
-      <div className="card m4" style={{ position: 'sticky', top: 60, zIndex: 'var(--z-sticky)', background: 'var(--sf)' }}>
+      <div className="card m4" style={{ position: 'sticky', top: 68, zIndex: 'var(--z-sticky)', background: 'var(--sf)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px' }}>
           <button className="ib" onClick={() => goWeek(weekOffset - 1)} aria-label="Previous week">
             <ChevronLeft size={16} />
@@ -219,14 +219,14 @@ export default function WeeklyReport({ profile }) {
       </div>
 
       {loading && !activities.length ? (
-        <div className="card m4" style={{ padding: 32, textAlign: 'center', color: 'var(--tx3)', fontSize: 13 }}>Loading…</div>
+        <div className="sg m4" role="status" aria-label="Loading weekly report">
+          {[1, 2, 3, 4].map(i => <div key={i} className="skel skel-card" aria-hidden="true" />)}
+        </div>
       ) : wa.length === 0 ? (
-        <div className="card m4" style={{ padding: 40, textAlign: 'center' }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--tx)', marginBottom: 6 }}>No logs this week</div>
-          <div style={{ fontSize: 12.5, color: 'var(--tx2)', marginBottom: 16 }}>
-            Log an hour on the Dashboard and your weekly report will appear here.
-          </div>
-          <button className="btn bp" onClick={() => navigate('/')} style={{ minHeight: 40 }}>Go to Dashboard</button>
+        <div className="card m4 empty-state">
+          <div className="empty-state-title">No logs this week</div>
+          <div className="empty-state-text">Log an hour on the Dashboard and your weekly report will appear here.</div>
+          <button className="btn bp" onClick={() => navigate('/')}>Go to Dashboard</button>
         </div>
       ) : (<>
       <div key={`stats-${animKey}`} ref={contentRef} className="sg m4" style={{ animation: 'fi .25s ease' }}>
@@ -261,7 +261,7 @@ export default function WeeklyReport({ profile }) {
                 const isT = d === getToday()
                 return (
                   <div key={d} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                    <div style={{ fontSize: 9.5, fontFamily: 'var(--mo)', color: 'var(--tx2)', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: 10.5, fontFamily: 'var(--mo)', color: 'var(--tx2)', whiteSpace: 'nowrap' }}>
                       {stats.dayMins[i] > 0 ? `${H(stats.dayMins[i])}h${M(stats.dayMins[i]) ? String(M(stats.dayMins[i])).padStart(2, '0') : ''}` : '0'}
                     </div>
                     <div style={{
@@ -270,7 +270,7 @@ export default function WeeklyReport({ profile }) {
                       minHeight: 3, transition: 'height .5s ease',
                     }} title={`${workingDayLabels[i]}: ${H(stats.dayMins[i])}h ${M(stats.dayMins[i])}m`} />
                     <div style={{
-                      fontSize: 9, color: isT ? 'var(--ac)' : 'var(--tx3)',
+                      fontSize: 10.5, color: isT ? 'var(--ac)' : 'var(--tx3)',
                       fontWeight: isT ? 700 : 400,
                     }}>{workingDayLabels[i]}</div>
                   </div>
@@ -387,7 +387,7 @@ export default function WeeklyReport({ profile }) {
             return (
               <div key={cat}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
-                  <span style={{ color: col, fontWeight: 600 }}><CatIcon icon={c.icon} size={12} /> {cat}</span>
+                  <span style={{ color: 'var(--tx)', fontWeight: 600 }}><CatIcon icon={c.icon} size={12} /> {cat}</span>
                   <span style={{ fontFamily: 'var(--mo)', color: 'var(--tx2)' }}>
                     {H(min)}h {M(min)}m · {stats.total > 0 ? Math.round((min / stats.total) * 100) : 0}%
                   </span>
@@ -414,11 +414,11 @@ export default function WeeklyReport({ profile }) {
                 <th style={{ width: 60 }}></th>
                 {weekRange.map(d => (
                   <th key={d} style={{
-                    fontSize: '9.5px', color: d === getToday() ? 'var(--ac)' : 'var(--tx3)',
+                    fontSize: '10.5px', color: d === getToday() ? 'var(--ac)' : 'var(--tx3)',
                     fontWeight: d === getToday() ? 700 : 500, paddingBottom: 6, textAlign: 'center',
                   }}>
                     {DAYS[new Date(d + 'T12:00:00').getDay()]}<br />
-                    <span style={{ fontSize: 9, fontFamily: 'var(--mo)' }}>{d.slice(5)}</span>
+                    <span style={{ fontSize: 10, fontFamily: 'var(--mo)' }}>{d.slice(5)}</span>
                   </th>
                 ))}
               </tr>
@@ -426,7 +426,7 @@ export default function WeeklyReport({ profile }) {
             <tbody>
               {slots.map(slot => (
                 <tr key={slot}>
-                  <td style={{ fontSize: '9.5px', fontFamily: 'var(--mo)', color: 'var(--tx3)', paddingRight: 8, whiteSpace: 'nowrap' }}>
+                  <td style={{ fontSize: '10.5px', fontFamily: 'var(--mo)', color: 'var(--tx3)', paddingRight: 8, whiteSpace: 'nowrap' }}>
                     {slot.split(' - ')[0]}
                   </td>
                   {weekRange.map(d => {
@@ -437,7 +437,7 @@ export default function WeeklyReport({ profile }) {
                       <td key={d} style={{ padding: 2 }}>
                         <div style={{
                           width: '100%', aspectRatio: 1, borderRadius: 3,
-                          background: `rgba(0,212,170,${alpha.toFixed(2)})`,
+                          background: `color-mix(in srgb, var(--ac) ${Math.round(alpha * 100)}%, transparent)`,
                         }} title={`${d} ${slot}: ${sm}m`} aria-label={`${d} ${slot}: ${sm} minutes`} />
                       </td>
                     )
@@ -449,7 +449,7 @@ export default function WeeklyReport({ profile }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 10, fontSize: '10.5px', color: 'var(--tx3)' }}>
             <span>Less</span>
             {[0.06, 0.25, 0.45, 0.65, 0.85].map(a => (
-              <div key={a} style={{ width: 12, height: 12, borderRadius: 2, background: `rgba(0,212,170,${a})` }} aria-hidden="true" />
+              <div key={a} style={{ width: 12, height: 12, borderRadius: 2, background: `color-mix(in srgb, var(--ac) ${Math.round(a * 100)}%, transparent)` }} aria-hidden="true" />
             ))}
             <span>More</span>
           </div>
@@ -468,8 +468,8 @@ export default function WeeklyReport({ profile }) {
             ).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([nm, cnt], i) => (
               <div key={nm} className="top-task">
                 <div className="top-rank" style={
-                  i === 0 ? { background: 'rgba(234,179,8,.15)', color: '#eab308' } :
-                  i === 1 ? { background: 'rgba(160,160,160,.1)', color: '#9ca3af' } :
+                  i === 0 ? { background: 'rgba(234,179,8,.18)', color: 'var(--tx)', borderColor: 'rgba(234,179,8,.45)' } :
+                  i === 1 ? { background: 'var(--sf2)', color: 'var(--tx2)' } :
                   {}
                 }>{i + 1}</div>
                 <div style={{ flex: 1, minWidth: 0, fontSize: '12.5px', fontWeight: 600, color: 'var(--tx)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

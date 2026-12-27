@@ -120,32 +120,79 @@ export function hexToRgba(hex, a) {
   }
 }
 
+// Accent themes are picked as vivid brand colours. Used raw as *text* they
+// fail WCAG AA in light mode (e.g. amber #eab308 on white = 1.92:1) and a
+// couple fail in dark mode too (purple #a855f7 on surface = 4.48:1).
+// applyTheme therefore nudges the accent's lightness — hue preserved —
+// until it reaches 4.5:1 against the surface it will sit on. The stored
+// theme stays the original brand colour; only the CSS variables change.
+function hexRgb(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim())
+  if (!m) return null
+  const n = parseInt(m[1], 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+function relLuminance([r, g, b]) {
+  const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+}
+export function contrastRatio(hexA, hexB) {
+  const a = hexRgb(hexA); const b = hexRgb(hexB)
+  if (!a || !b) return 1
+  const [hi, lo] = [relLuminance(a), relLuminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+export function accessibleAccent(hex, mode) {
+  const rgb = hexRgb(hex)
+  if (!rgb) return hex
+  // Worst-case surface accent text sits on: sf2 in light, sf in dark.
+  const surface = mode === 'light' ? '#f1f5f9' : '#111827'
+  let [r, g, b] = rgb
+  const toHex = () => '#' + [r, g, b].map(v => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('')
+  for (let i = 0; i < 60 && contrastRatio(toHex(), surface) < 4.5; i++) {
+    if (mode === 'light') { r *= 0.94; g *= 0.94; b *= 0.94 }
+    else { r += (255 - r) * 0.06; g += (255 - g) * 0.06; b += (255 - b) * 0.06 }
+  }
+  return toHex()
+}
+
 export function applyTheme(t) {
+  if (!t?.ac || !t?.ac2) return
   const root = document.documentElement
-  root.style.setProperty('--ac', t.ac)
-  root.style.setProperty('--ac2', t.ac2)
-  const r1 = parseInt(t.ac.slice(1, 3), 16)
-  const g1 = parseInt(t.ac.slice(3, 5), 16)
-  const b1 = parseInt(t.ac.slice(5, 7), 16)
+  const mode = root.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
+  const ac = accessibleAccent(t.ac, mode)
+  const ac2 = accessibleAccent(t.ac2, mode)
+  root.style.setProperty('--ac', ac)
+  root.style.setProperty('--ac2', ac2)
+  const [r1, g1, b1] = hexRgb(ac) || [0, 212, 170]
   root.style.setProperty('--acbg', `rgba(${r1},${g1},${b1},.08)`)
   root.style.setProperty('--acbd', `rgba(${r1},${g1},${b1},.22)`)
   const meta = document.getElementById('theme_meta')
-  if (meta) meta.content = t.ac
+  if (meta) meta.content = ac
   localStorage.setItem('ht_theme', JSON.stringify(t))
 }
 
 export function applyMode(mode) {
   document.documentElement.setAttribute('data-theme', mode)
   localStorage.setItem('ht_mode', mode)
+  // Accent lightness depends on the mode, so re-derive it for the new one.
+  try {
+    const saved = localStorage.getItem('ht_theme')
+    if (saved) applyTheme(JSON.parse(saved))
+  } catch { /* corrupted saved theme: keep CSS defaults */ }
 }
 
 export function loadMode() {
   const saved = localStorage.getItem('ht_mode')
-  if (saved === 'light' || saved === 'dark') {
-    document.documentElement.setAttribute('data-theme', saved)
-    return saved
-  }
-  return 'dark'
+  const mode = saved === 'light' || saved === 'dark' ? saved : 'dark'
+  document.documentElement.setAttribute('data-theme', mode)
+  // Apply the saved accent before first paint too (auth screens included),
+  // adjusted for the mode so light mode never flashes a raw vivid accent.
+  try {
+    const theme = localStorage.getItem('ht_theme')
+    if (theme) applyTheme(JSON.parse(theme))
+  } catch { /* corrupted saved theme: keep CSS defaults */ }
+  return mode
 }
 
 export const ROW_COLORS = [

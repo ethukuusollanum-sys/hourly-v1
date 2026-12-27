@@ -108,9 +108,9 @@ export default function TeamView({ profile }) {
           <div style={{ flex: 1, minWidth: 0 }}>
             <h3 style={{ fontSize: 13, fontWeight: 700, color: 'var(--tx)', margin: 0 }}>
               {esc(name || email)}
-              {isMe && <span style={{ fontSize: '9.5px', color: 'var(--ac)', fontFamily: 'var(--mo)', marginLeft: 4 }}>(you)</span>}
+              {isMe && <span style={{ fontSize: '10.5px', color: 'var(--ac)', fontFamily: 'var(--mo)', marginLeft: 4 }}>(you)</span>}
             </h3>
-            {role && <div style={{ fontSize: 11, color: 'var(--tx2)' }}>{esc(role)}</div>}
+            {role && <div className="truncate" style={{ fontSize: 11, color: 'var(--tx2)' }}>{esc(role)}</div>}
             <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 3 }}>
               <div className={`tdot${isA ? ' on' : ''}`} aria-hidden="true"></div>
               <span style={{ fontSize: 11, color: 'var(--tx3)' }}>{isA ? 'Active now' : 'Offline today'}</span>
@@ -127,10 +127,10 @@ export default function TeamView({ profile }) {
             border: '1px solid var(--bd2)', borderRadius: 'var(--rs)',
           }}>
             <div style={{
-              fontSize: '9.5px', color: 'var(--tx3)',
+              fontSize: '10.5px', color: 'var(--tx3)',
               textTransform: 'uppercase', letterSpacing: '0.7px', marginBottom: 3,
             }}>Latest</div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--tx)' }}>{esc(last.name)}</div>
+            <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--tx)', overflowWrap: 'anywhere' }}>{esc(last.name)}</div>
             <div style={{ fontSize: 11, color: 'var(--tx2)', marginTop: 1 }}>{last.slot} · {last.category}</div>
           </div>
         ) : (

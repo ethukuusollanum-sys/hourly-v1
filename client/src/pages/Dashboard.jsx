@@ -112,8 +112,8 @@ export default function Dashboard({ profile, onUpdate }) {
 
   if (loading) {
     return (
-      <div className="sg">
-        {[1, 2, 3, 4].map(i => <div key={i} className="skel skel-card" />)}
+      <div className="sg" role="status" aria-label="Loading your day">
+        {[1, 2, 3, 4].map(i => <div key={i} className="skel skel-card" aria-hidden="true" />)}
       </div>
     )
   }
@@ -187,9 +187,9 @@ export default function Dashboard({ profile, onUpdate }) {
             document.body.appendChild(picker)
             try { picker.showPicker() } catch { picker.click() }
           }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--tx)', fontFamily: 'var(--mo)' }}>{selectedDate}</div>
-            <div style={{ fontSize: 10.5, color: isToday ? 'var(--ac)' : 'var(--tx3)', marginTop: 2 }}>
-              {isToday ? 'Today' : dateLabel}
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--tx)' }}>{isToday ? 'Today' : dateLabel}</div>
+            <div style={{ fontSize: 10.5, color: isToday ? 'var(--ac)' : 'var(--tx3)', marginTop: 2, fontFamily: 'var(--mo)' }}>
+              {selectedDate}
             </div>
           </button>
           <div style={{ display: 'flex', gap: 4 }}>
@@ -204,19 +204,13 @@ export default function Dashboard({ profile, onUpdate }) {
           </div>
         </div>
         {isFuture && (
-          <div style={{ padding: '12px 16px', background: 'rgba(244,63,94,.08)', borderBottom: '1px solid var(--bd)', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ padding: '12px 16px', background: 'color-mix(in srgb, var(--red) 8%, transparent)', borderBottom: '1px solid var(--bd)', display: 'flex', alignItems: 'center', gap: 8 }}>
             <CircleAlert size={14} color="var(--red)" />
             <span style={{ fontSize: 12, color: 'var(--red)' }}>Future date — logs cannot be added yet, but you can mark holiday/leave or adjust the schedule.</span>
           </div>
         )}
-        {isToday && (
-          <div style={{ padding: '12px 16px', background: 'rgba(0,212,170,.06)', borderBottom: '1px solid var(--bd)', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Calendar size={14} color="var(--ac)" />
-            <span style={{ fontSize: 12, color: 'var(--tx2)' }}>Viewing today's timeline</span>
-          </div>
-        )}
         {!isToday && !isFuture && (
-          <div style={{ padding: '12px 16px', background: 'rgba(59,130,246,.06)', borderBottom: '1px solid var(--bd)', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ padding: '12px 16px', background: 'color-mix(in srgb, var(--bl) 7%, transparent)', borderBottom: '1px solid var(--bd)', display: 'flex', alignItems: 'center', gap: 8 }}>
             <Calendar size={14} color="var(--ac2)" />
             <span style={{ fontSize: 12, color: 'var(--tx2)' }}>Viewing previous day — you can add logs for this date</span>
           </div>
@@ -252,7 +246,7 @@ export default function Dashboard({ profile, onUpdate }) {
         {schedule.isWorkingDay && (
         <div className="slot-legend" aria-hidden="true">
           <span><i style={{ background: 'var(--ac)' }} /> Work</span>
-          <span><i style={{ background: '#f97316' }} /> Break</span>
+          <span><i style={{ background: 'var(--or)' }} /> Break</span>
           <span><i style={{ background: 'var(--bd)', opacity: 0.6 }} /> Free</span>
         </div>
         )}
@@ -328,7 +322,7 @@ export default function Dashboard({ profile, onUpdate }) {
                             return <div key={`seg-${i}`} style={{ width: `${pct}%`, background: 'var(--bd)', opacity: 0.4 }} title={`Available: ${minToString(seg.start)} - ${minToString(seg.end)} (${seg.end - seg.start}m)`} />
                           }
                           const isBreak = seg.type === 'break'
-                          const color = isBreak ? '#f97316' : 'var(--ac)'
+                          const color = isBreak ? 'var(--or)' : 'var(--ac)'
                           const act = seg.activity
                           const label = isBreak ? 'Break' : (act ? act.name : 'Work')
                           const cat = isBreak ? 'Scheduled Break' : (act ? act.category : 'Work')
@@ -343,7 +337,7 @@ export default function Dashboard({ profile, onUpdate }) {
                   })()}
                   {isBreak && (
                     <div className="ec brk-card">
-                      <div className="edot" style={{ background: '#f97316', boxShadow: '0 0 5px #f9731666' }} />
+                      <div className="edot" style={{ background: 'var(--or)' }} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div className="en"><Coffee size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} /> Break</div>
                         <div className="eno">Scheduled break · worked through it?</div>
@@ -364,11 +358,11 @@ export default function Dashboard({ profile, onUpdate }) {
                     return (
                       <div key={a.id} className="ec">
                         <div className="edot" style={{ background: col, boxShadow: `0 0 5px ${col}66` }} />
-                        <div style={{ flex: 1, minWidth: 0, paddingRight: 40 }}>
+                        <div style={{ flex: 1, minWidth: 0, paddingRight: 76 }}>
                           <div className="en">{esc(a.name)}</div>
                           {a.notes && <div className="eno">{esc(a.notes)}</div>}
                           <div className="em">
-                            <span className="tag" style={{ background: tagBg, color: col, border: `1px solid ${tagBd}` }}>
+                            <span className="tag" style={{ background: tagBg, color: 'var(--tx)', border: `1px solid ${tagBd}` }}>
                               <CatIcon icon={cat.icon} size={10} /> {a.category}
                             </span>
                             {timeLabel ? (

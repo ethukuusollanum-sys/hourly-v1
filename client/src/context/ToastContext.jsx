@@ -26,7 +26,7 @@ export function ToastProvider({ children }) {
           const Icon = iconMap[t.type] || Info
           return (
             <div key={t.id} className={`toast ${t.type === 'ok' ? 'tok' : t.type === 'er' ? 'ter' : 'tinf'}`}>
-              <Icon size={14} />
+              <Icon size={14} aria-hidden="true" style={{ flexShrink: 0 }} />
               <span>{t.msg}</span>
             </div>
           )

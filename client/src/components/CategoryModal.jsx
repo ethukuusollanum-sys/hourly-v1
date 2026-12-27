@@ -132,10 +132,10 @@ export default function CategoryModal({ profile, onUpdate }) {
       <div className="modal" ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={editId ? 'Edit Category' : 'Add Category'} onClick={e => e.stopPropagation()}>
         <div className="mh">
           <div>
-            <div className="mt2">{editId ? 'Edit Category' : 'Add Category'}</div>
+            <h2 className="mt2">{editId ? 'Edit Category' : 'Add Category'}</h2>
             <div className="ms">Customize your tracking</div>
           </div>
-          <button className="ib" onClick={() => setOpen(false)} style={{ width: 28, height: 28 }} aria-label="Close">
+          <button className="ib" onClick={() => setOpen(false)} aria-label="Close">
             <X size={15} />
           </button>
         </div>

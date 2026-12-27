@@ -5,6 +5,7 @@ import {
   isBreakActivity, parseSlot, getSlotDuration, getSlotSegments,
   hasOverlapWithBreaks, getSuggestedWorkStart, calculateRemainingTime,
   getDaySchedule, durationMins, esc, hexToRgba,
+  THEMES, accessibleAccent, contrastRatio,
 } from '../src/lib/helpers.js'
 
 test('getSlots: on-hour start, partial first/last, invalid range', () => {
@@ -176,4 +177,21 @@ test('getDaySchedule: non-working weekday is day off unless overridden', () => {
   assert.equal(getDaySchedule(explicit, '2026-12-27').isWorkingDay, true)
   const overtime = { ...settings, dayOverrides: { '2026-12-27': { workEnd: '19:30' } } }
   assert.equal(getDaySchedule(overtime, '2026-12-27').isWorkingDay, true)
+})
+
+test('accessibleAccent: every theme accent reaches WCAG AA text contrast in both modes', () => {
+  for (const t of THEMES) {
+    for (const mode of ['dark', 'light']) {
+      const surface = mode === 'light' ? '#f1f5f9' : '#111827'
+      for (const raw of [t.ac, t.ac2]) {
+        const adj = accessibleAccent(raw, mode)
+        assert.ok(contrastRatio(adj, surface) >= 4.5, `${t.name} ${raw} in ${mode}: ${adj} = ${contrastRatio(adj, surface).toFixed(2)}`)
+        // Button/avatar text sits on the accent gradient: black in dark
+        // mode, white in light mode (--on-ac token).
+        const onAc = mode === 'light' ? '#ffffff' : '#000000'
+        assert.ok(contrastRatio(onAc, adj) >= 4.5, `${t.name} on-accent text in ${mode}`)
+      }
+    }
+  }
+  assert.equal(accessibleAccent('not-a-colour', 'light'), 'not-a-colour')
 })

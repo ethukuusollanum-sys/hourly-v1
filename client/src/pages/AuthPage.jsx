@@ -99,20 +99,20 @@ export default function AuthPage() {
         <div className="al">
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 28 }}>
-              <div className="lic"><Timer size={18} color="#000" /></div>
+              <div className="lic"><Timer size={18} color="var(--on-ac)" /></div>
               <div><div className="lnm">Hourly Tracker</div><div className="lsb">Team Edition</div></div>
             </div>
-            <h1 style={{ fontSize: 24, fontWeight: 700, color: 'var(--tx)', lineHeight: 1.3, marginBottom: 10 }}>
+            <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--tx)', lineHeight: 1.3, marginBottom: 10 }}>
               Track every hour.<br />Build your team.
-            </h1>
+            </div>
             <p style={{ fontSize: 13, color: 'var(--tx2)', lineHeight: 1.7, marginBottom: 28 }}>
-              Effortless hourly logging with team visibility, AI summaries, and Excel exports.
+              Effortless hourly logging with team visibility, weekly summaries, and Excel exports.
             </p>
           </div>
           <div className="afl">
             <div className="af"><div className="afic"><Clock size={14} color="var(--ac)" /></div>Frictionless hourly activity logging</div>
             <div className="af"><div className="afic"><Users size={14} color="var(--ac)" /></div>See your whole team's day in real-time</div>
-            <div className="af"><div className="afic"><Sparkles size={14} color="var(--ac)" /></div>AI-generated weekly productivity summaries</div>
+            <div className="af"><div className="afic"><Sparkles size={14} color="var(--ac)" /></div>Weekly productivity summaries at a glance</div>
             <div className="af"><div className="afic"><Download size={14} color="var(--ac)" /></div>Advanced Excel export with date filters</div>
           </div>
         </div>
@@ -121,7 +121,7 @@ export default function AuthPage() {
             {/* LOGIN */}
             {panel === 'login' && (
               <div id="panel-login">
-                <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4 }}>Welcome back</h2>
+                <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4, letterSpacing: '-0.2px' }}>Welcome back</h1>
                 <p style={{ fontSize: '12.5px', color: 'var(--tx2)', marginBottom: 20 }}>Sign in to your workspace.</p>
                 <div className="fd m3">
                   <label htmlFor="login-email">Email Address</label>
@@ -169,7 +169,7 @@ export default function AuthPage() {
             {/* SIGNUP */}
             {panel === 'signup' && (
               <div id="panel-signup">
-                <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4 }}>Create account</h2>
+                <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4, letterSpacing: '-0.2px' }}>Create account</h1>
                 <p style={{ fontSize: '12.5px', color: 'var(--tx2)', marginBottom: 18 }}>
                   A verification email will be sent to confirm.
                 </p>
@@ -221,7 +221,7 @@ export default function AuthPage() {
                     <Mail size={24} color="var(--ac)" />
                   </div>
                 </div>
-                <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4 }}>Verification email sent!</h2>
+                <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4, letterSpacing: '-0.2px' }}>Verification email sent!</h1>
                 <p style={{ fontSize: '12.5px', color: 'var(--tx2)', marginTop: 6, lineHeight: 1.6 }}>
                   We sent a link to <strong>{vfyEmail}</strong>.<br />
                   Click the link, then sign in below.
@@ -243,7 +243,7 @@ export default function AuthPage() {
             {/* FORGOT */}
             {panel === 'forgot' && (
               <div id="panel-forgot">
-                <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4 }}>Reset Password</h2>
+                <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4, letterSpacing: '-0.2px' }}>Reset Password</h1>
                 <p style={{ fontSize: '12.5px', color: 'var(--tx2)', marginBottom: 18 }}>
                   Enter your email — we'll send a reset link.
                 </p>
@@ -277,7 +277,7 @@ export default function AuthPage() {
                     <Lock size={24} color="var(--ac)" />
                   </div>
                 </div>
-                <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4 }}>Check your inbox</h2>
+                <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4, letterSpacing: '-0.2px' }}>Check your inbox</h1>
                 <p style={{ fontSize: '12.5px', color: 'var(--tx2)', marginTop: 6, lineHeight: 1.6 }}>
                   A password reset link has been sent to <strong>{email}</strong>.
                 </p>

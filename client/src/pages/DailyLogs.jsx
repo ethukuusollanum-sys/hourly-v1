@@ -135,7 +135,7 @@ export default function DailyLogs({ profile }) {
           <div style={{ textAlign: 'center', minWidth: 200 }}>
             <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--tx)' }}>
               {formatDate(selectedDate)}
-              {isToday && <span style={{ fontSize: '9.5px', color: 'var(--ac)', fontFamily: 'var(--mo)', marginLeft: 6 }}>TODAY</span>}
+              {isToday && <span style={{ fontSize: '10.5px', color: 'var(--ac)', fontFamily: 'var(--mo)', marginLeft: 6 }}>TODAY</span>}
             </div>
             <div style={{ fontSize: '11.5px', color: 'var(--tx2)', marginTop: 2 }}>
               {dayActs.length} tasks · {H(dayTm)}h {M(dayTm)}m · {dayTm > 0 ? Math.round((dayWm / dayTm) * 100) : 0}% focus
@@ -148,11 +148,13 @@ export default function DailyLogs({ profile }) {
       </div>
 
       {loading && !activities.length ? (
-        <div className="card" style={{ padding: 40, textAlign: 'center', color: 'var(--tx3)', fontSize: 13 }}>Loading…</div>
+        <div className="card" role="status" aria-label="Loading logs" style={{ padding: 18 }}>
+          {[1, 2, 3].map(i => <div key={i} className="skel skel-line" aria-hidden="true" style={{ height: 34 }} />)}
+        </div>
       ) : !dayActs.length ? (
-        <div className="card" style={{ padding: 40, textAlign: 'center', color: 'var(--tx3)', fontSize: 13 }}>
-          No activities on this day
-          {isToday && ' — log from the Dashboard'}
+        <div className="card empty-state">
+          <div className="empty-state-title">No activities on this day</div>
+          <div className="empty-state-text">{isToday ? 'Log your first hour from the Dashboard timeline.' : 'Pick another date, or add a log for this day from the Dashboard.'}</div>
         </div>
       ) : (
         <div className="card">
@@ -168,7 +170,7 @@ export default function DailyLogs({ profile }) {
                   padding: '9px 18px', borderBottom: '1px solid var(--bd)',
                 }}>
                   <div style={{
-                    width: 118, fontFamily: 'var(--mo)', fontSize: 11,
+                    width: 104, fontFamily: 'var(--mo)', fontVariantNumeric: 'tabular-nums', fontSize: 11,
                     color: 'var(--tx2)', flexShrink: 0,
                   }}>{(() => {
                     const start = a.work_start || parseSlot(a.slot).start
@@ -177,13 +179,13 @@ export default function DailyLogs({ profile }) {
                     return `${start}–${end} · ${durationMins(a)}m`
                   })()}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--tx)' }}>
+                    <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--tx)', overflowWrap: 'anywhere' }}>
                       {esc(a.name)}
                     </div>
                     {a.notes && <div style={{ fontSize: '11.5px', color: 'var(--tx2)', marginTop: 1 }}>{esc(a.notes)}</div>}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexShrink: 0 }}>
-                    <span className="tag" style={{ background: tagBg, color: col, border: `1px solid ${tagBd}` }}>
+                    <span className="tag" style={{ background: tagBg, color: 'var(--tx)', border: `1px solid ${tagBd}` }}>
                       <CatIcon icon={cat.icon} size={10} /> {cat.name}
                     </span>
                     <button className="ib del" onClick={() => delActivity(a.id, a.name)} style={{ opacity: 0.7 }} aria-label={`Delete ${a.name}`}>
