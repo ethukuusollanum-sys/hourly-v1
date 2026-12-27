@@ -16,6 +16,7 @@ export default function AuthPage() {
   const [loading, setLoading] = useState(false)
   const [vfyEmail, setVfyEmail] = useState('')
   const [resendTimer, setResendTimer] = useState(0)
+  const [needsVerify, setNeedsVerify] = useState(false)
 
   useEffect(() => {
     if (resendTimer > 0) {
@@ -31,6 +32,7 @@ export default function AuthPage() {
     const { error: err } = await supabase.auth.signInWithPassword({ email, password })
     if (err) {
       setError(friendlyErr(err.code || err.message))
+      setNeedsVerify(err.code === 'email_not_confirmed')
       setLoading(false)
     }
   }
@@ -51,6 +53,12 @@ export default function AuthPage() {
       setLoading(false)
       return
     }
+    if (data?.session) {
+      // Email confirmation is disabled: the user is already signed in.
+      toast('Account created — welcome!', 'ok')
+      setLoading(false)
+      return
+    }
     setVfyEmail(email)
     setPanel('verify')
     startResendTimer()
@@ -62,7 +70,9 @@ export default function AuthPage() {
     setError('')
     if (!email || !email.includes('@')) { setError('Please enter a valid email.'); return }
     setLoading(true)
-    const { error: err } = await supabase.auth.resetPasswordForEmail(email)
+    const { error: err } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin + '/',
+    })
     if (err) {
       setError(friendlyErr(err.code || err.message))
     } else {
@@ -74,7 +84,7 @@ export default function AuthPage() {
 
   async function resendVerification() {
     setLoading(true)
-    const { error: err } = await supabase.auth.resend({ type: 'signup', email: vfyEmail })
+    const { error: err } = await supabase.auth.resend({ type: 'signup', email: vfyEmail || email })
     if (err) { toast(friendlyErr(err.code || err.message), 'er') }
     else { toast('Verification email resent!', 'ok') }
     startResendTimer()
@@ -135,6 +145,11 @@ export default function AuthPage() {
                   </div>
                 </div>
                 {error && <div className="errmsg m3" role="alert">{error}</div>}
+                {needsVerify && (
+                  <button className="btn bs bfw" style={{ marginBottom: 10 }} onClick={resendVerification} disabled={loading || resendTimer > 0}>
+                    {resendTimer > 0 ? `Resend verification in ${resendTimer}s` : `Resend verification email to ${email}`}
+                  </button>
+                )}
                 <button className="btn bp bfw" onClick={doLogin} disabled={loading}>
                   {loading ? 'Signing in…' : 'Sign In'}
                 </button>
@@ -215,16 +230,13 @@ export default function AuthPage() {
                   <Info size={16} color="var(--ac)" style={{ flexShrink: 0, marginTop: 2 }} />
                   <span>Check your spam folder if not received.</span>
                 </div>
-                <button className="btn bp bfw" onClick={resendVerification} disabled={loading || resendTimer > 0} style={{ marginBottom: 8 }}>
+                <button className="btn bp bfw" onClick={() => { setPanel('login'); setError('') }} style={{ marginBottom: 8 }}>
+                  I've verified — Sign in
+                </button>
+                <button className="btn bs bfw" onClick={resendVerification} disabled={loading || resendTimer > 0}>
                   <Send size={13} />
                   {loading ? 'Sending…' : resendTimer > 0 ? `Resend in ${resendTimer}s` : 'Resend Email'}
                 </button>
-                <div style={{ marginTop: 12 }}>
-                  <button onClick={() => { setPanel('login'); setError('') }}
-                    style={{ background: 'none', border: 'none', color: 'var(--ac)', fontSize: '12.5px', cursor: 'pointer', fontFamily: 'var(--fn)' }}>
-                    Go to Sign In
-                  </button>
-                </div>
               </div>
             )}
 
@@ -267,8 +279,11 @@ export default function AuthPage() {
                 </div>
                 <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4 }}>Check your inbox</h2>
                 <p style={{ fontSize: '12.5px', color: 'var(--tx2)', marginTop: 6, lineHeight: 1.6 }}>
-                  A password reset link has been sent.
+                  A password reset link has been sent to <strong>{email}</strong>.
                 </p>
+                <button className="btn bs bfw" style={{ marginTop: 14 }} onClick={sendPasswordReset} disabled={loading}>
+                  {loading ? 'Sending…' : 'Resend reset link'}
+                </button>
                 <div className="infbox" style={{ marginTop: 16, textAlign: 'left' }}>
                   <Info size={16} color="var(--ac)" style={{ flexShrink: 0, marginTop: 2 }} />
                   <span>Check spam folder if not received.</span>

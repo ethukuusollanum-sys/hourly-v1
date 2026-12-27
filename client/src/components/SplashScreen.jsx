@@ -5,9 +5,12 @@ export default function SplashScreen({ onFinish }) {
   const ringRef = useRef(null)
 
   useEffect(() => {
-    const t1 = setTimeout(() => setPhase('spin'), 200)
-    const t2 = setTimeout(() => setPhase('zoom'), 2200)
-    const t3 = setTimeout(() => onFinish(), 2900)
+    // Brief brand moment only — never gate the app behind a long animation.
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (reduced) { onFinish(); return }
+    const t1 = setTimeout(() => setPhase('spin'), 100)
+    const t2 = setTimeout(() => setPhase('zoom'), 500)
+    const t3 = setTimeout(() => onFinish(), 750)
     return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3) }
   }, [onFinish])
 
@@ -22,7 +25,7 @@ export default function SplashScreen({ onFinish }) {
   }, [phase])
 
   return (
-    <div style={{
+    <div onClick={onFinish} style={{
       position: 'fixed', inset: 0,
       background: 'var(--bg)',
       display: 'flex', flexDirection: 'column',

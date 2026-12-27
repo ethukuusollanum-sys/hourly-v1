@@ -1,3 +1,5 @@
+import { localDateString, isBreakActivity } from '../../helpers.js'
+
 export default {
   name: 'local',
 
@@ -43,7 +45,7 @@ function getDatesInRange(start, end) {
   const d = new Date(start + 'T12:00:00')
   const endDate = new Date(end + 'T12:00:00')
   while (d <= endDate) {
-    dates.push(d.toISOString().slice(0, 10))
+    dates.push(localDateString(d))
     d.setDate(d.getDate() + 1)
   }
   return dates
@@ -96,8 +98,7 @@ export function computeStats(activities, categories, settings, dateRange) {
 
   for (const a of activities) {
     const dur = parseInt(a.duration) || 60
-    const cat = categories.find(c => c.id === a.category)
-    const isBreak = cat?.name === 'Break'
+    const isBreak = isBreakActivity(a, categories)
 
     if (isBreak) {
       totalBreakLogged += dur
@@ -131,11 +132,12 @@ export function computeStats(activities, categories, settings, dateRange) {
 
   timeLog.sort((a, b) => a.date.localeCompare(b.date) || a.time - b.time)
 
-  const totalBreak = totalBreakLogged + schedBreakMins
+  // Logged breaks only: scheduled breaks already exist as is_break rows.
+  const totalBreak = totalBreakLogged
   const totalTracked = totalWork + totalBreak
   const focusScore = totalTracked > 0 ? Math.round((totalWork / totalTracked) * 100) : 0
   const activeDays = Object.keys(byDate).length
-  const dayMins = allDates.map(d => (byDate[d]?.work || 0) + (byDate[d]?.break || 0) + schedBreakMinsPerDay)
+  const dayMins = allDates.map(d => (byDate[d]?.work || 0) + (byDate[d]?.break || 0))
   const maxDayMins = Math.max(...dayMins, 0)
   const minDayMins = activeDays > 0 ? Math.min(...dayMins.filter(m => m > 0), 0) : 0
   const maxDayIdx = dayMins.indexOf(maxDayMins)
@@ -150,7 +152,7 @@ export function computeStats(activities, categories, settings, dateRange) {
   const sortedCategories = Object.entries(byCategory).sort((a, b) => b[1] - a[1])
 
   const longestWork = sessionDurs.length > 0 ? Math.max(...sessionDurs) : 0
-  const longestBreak = breakDurs.length > 0 ? Math.max(...breakDurs, schedBreakMinsPerDay) : schedBreakMinsPerDay
+  const longestBreak = breakDurs.length > 0 ? Math.max(...breakDurs) : 0
 
   const avgWorkSession = sessionDurs.length > 0 ? Math.round(totalWork / sessionDurs.length) : 0
   const avgBreakSession = breakDurs.length > 0 ? Math.round(totalBreakLogged / breakDurs.length) : 0
@@ -183,7 +185,7 @@ export function computeStats(activities, categories, settings, dateRange) {
     else if (ratio < 0.85) trend = 'declining'
   }
 
-  const breakSessionsTotal = breakSessionsLogged + (schedBreakMinsPerDay > 0 ? workingDates.length : 0)
+  const breakSessionsTotal = breakSessionsLogged
 
   return {
     totalWork,
@@ -215,7 +217,6 @@ export function computeStats(activities, categories, settings, dateRange) {
     avgDailyWork,
     trend,
     dateRange: { start, end },
-    type,
     byDate,
   }
 }

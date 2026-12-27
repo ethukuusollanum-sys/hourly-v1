@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../config/supabase'
 import { useAuth } from './AuthContext'
 
@@ -53,8 +53,15 @@ export function ActivitiesProvider({ children, profile }) {
     }
   }, [user, profile?.settings?.team])
 
+  // `activities` includes teammates' logs (for Team View). Personal screens
+  // must use `myActivities` so stats/exports never mix in other people's data.
+  const myActivities = useMemo(
+    () => (user ? activities.filter(a => a.user_id === user.id) : []),
+    [activities, user]
+  )
+
   return (
-    <ActivitiesContext.Provider value={{ activities, loading, setActivities }}>
+    <ActivitiesContext.Provider value={{ activities, myActivities, loading, setActivities }}>
       {children}
     </ActivitiesContext.Provider>
   )

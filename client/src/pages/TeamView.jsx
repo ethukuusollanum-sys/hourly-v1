@@ -4,6 +4,7 @@ import { useActivities } from '../context/ActivitiesContext'
 import { supabase } from '../config/supabase'
 import { getToday, H, M, esc, timeToMin } from '../lib/helpers'
 import CatIcon from '../components/CatIcon'
+import { Users } from 'lucide-react'
 
 export default function TeamView({ profile }) {
   const { user } = useAuth()
@@ -52,7 +53,7 @@ export default function TeamView({ profile }) {
   }
 
   const tn = profile?.settings?.team || 'My Team'
-  const myActs = activities.filter(a => a.date === today)
+  const myActs = activities.filter(a => a.date === today && a.user_id === user.id)
 
   function getCat(id) {
     return categories.find(c => c.id === id) || { id, name: id, icon: 'star', color: '#3b82f6' }

@@ -4,7 +4,7 @@ import { AlertTriangle, X } from 'lucide-react'
 export default function ConfirmModal() {
   const [state, setState] = useState({ isOpen: false, message: '', title: 'Confirm', confirmLabel: 'Delete', type: 'danger', cancelLabel: 'Cancel' })
   const resolveRef = useRef(null)
-  const confirmBtnRef = useRef(null)
+  const cancelBtnRef = useRef(null)
 
   const confirm = useCallback((message, title = 'Confirm', confirmLabel = 'Delete', type = 'danger', cancelLabel = 'Cancel') => {
     return new Promise((resolve) => {
@@ -20,7 +20,7 @@ export default function ConfirmModal() {
 
   useEffect(() => {
     if (state.isOpen) {
-      confirmBtnRef.current?.focus()
+      cancelBtnRef.current?.focus()
     }
   }, [state.isOpen])
 
@@ -28,7 +28,8 @@ export default function ConfirmModal() {
     if (!state.isOpen) return
     function handleKey(e) {
       if (e.key === 'Escape') handleCancel()
-      if (e.key === 'Enter') handleConfirm()
+      // No global Enter handler: Enter activates the focused button only,
+      // so a stray keypress can never confirm a destructive action.
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
@@ -62,8 +63,8 @@ export default function ConfirmModal() {
           <p style={{ fontSize: 13.5, color: 'var(--tx2)', lineHeight: 1.6 }}>{state.message}</p>
         </div>
         <div className="mf" style={{ gap: 8 }}>
-          <button className="btn bs bsm" onClick={handleCancel}>{state.cancelLabel}</button>
-          <button className={`btn ${state.type === 'danger' ? 'bdr' : 'bp'} bsm`} ref={confirmBtnRef} onClick={handleConfirm}>{state.confirmLabel}</button>
+          <button className="btn bs bsm" ref={cancelBtnRef} onClick={handleCancel}>{state.cancelLabel}</button>
+          <button className={`btn ${state.type === 'danger' ? 'bdr' : 'bp'} bsm`} onClick={handleConfirm}>{state.confirmLabel}</button>
         </div>
       </div>
     </div>
