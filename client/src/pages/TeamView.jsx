@@ -4,12 +4,15 @@ import { useActivities } from '../context/ActivitiesContext'
 import { supabase } from '../config/supabase'
 import { getToday, H, M, esc, timeToMin, durationMins, isBreakActivity } from '../lib/helpers'
 import CatIcon from '../components/CatIcon'
+import { detectTeamMode, fetchMyTeams, getTeammateIds, pickPrimaryTeam } from '../lib/team'
 import { Users } from 'lucide-react'
 
 export default function TeamView({ profile }) {
   const { user } = useAuth()
   const { activities } = useActivities()
   const [mates, setMates] = useState([])
+  const [teamName, setTeamName] = useState(null)
+  const [mode, setMode] = useState('legacy')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const loadSeq = useRef(0)
@@ -26,12 +29,31 @@ export default function TeamView({ profile }) {
     setLoadError(false)
     setMates([])
     const team = profile?.settings?.team
-    if (!team) { setLoading(false); return }
+    let ids
+    try {
+      const detected = await detectTeamMode(supabase, user.id)
+      if (seq !== loadSeq.current) return
+      setMode(detected)
+      if (detected === 'membership') {
+        const mine = await fetchMyTeams(supabase, user.id)
+        if (seq !== loadSeq.current) return
+        setTeamName(pickPrimaryTeam(mine)?.name || null)
+      } else {
+        setTeamName(null)
+        if (!team) { setLoading(false); return }
+      }
+      ids = await getTeammateIds(supabase, user.id, team)
+    } catch (err) {
+      console.error('Failed to resolve team', err)
+      if (seq === loadSeq.current) { setLoadError(true); setLoading(false) }
+      return
+    }
+    if (seq !== loadSeq.current) return
 
     const { data: profiles, error } = await supabase
       .from('profiles')
       .select('id, name, email, photo_url, role:settings->>role')
-      .eq('settings->>team', team)
+      .in('id', ids)
 
     if (seq !== loadSeq.current) return
     if (error || !profiles) { setLoadError(true); setLoading(false); return }
@@ -53,7 +75,7 @@ export default function TeamView({ profile }) {
     acts: activities.filter(a => a.user_id === m.uid && a.date === today),
   }))
 
-  const tn = profile?.settings?.team || 'My Team'
+  const tn = teamName || profile?.settings?.team || 'My Team'
   const myActs = activities.filter(a => a.date === today && a.user_id === user.id)
 
   function getCat(id) {
@@ -178,7 +200,9 @@ export default function TeamView({ profile }) {
           </div>
           <div style={{ fontSize: '13.5px', fontWeight: 600, marginBottom: 4 }}>No teammates yet</div>
           <div style={{ fontSize: 12 }}>
-            Ask colleagues to sign up with team name <strong style={{ color: 'var(--ac)' }}>"{esc(tn)}"</strong>
+            {mode === 'membership'
+              ? <>Share your team join code from <strong style={{ color: 'var(--ac)' }}>Settings → Team</strong> — colleagues join with the code, not the name.</>
+              : <>Ask colleagues to sign up with team name <strong style={{ color: 'var(--ac)' }}>"{esc(tn)}"</strong></>}
           </div>
         </div>
       )}

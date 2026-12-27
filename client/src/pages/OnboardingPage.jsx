@@ -3,6 +3,7 @@ import { supabase } from '../config/supabase'
 import { useToast } from '../context/ToastContext'
 import { useAuth } from '../context/AuthContext'
 import { DEFAULT_CATEGORIES } from '../lib/helpers'
+import { ensurePrivateTeam } from '../lib/team'
 import TimePicker from '../components/TimePicker'
 import { X, ChevronDown } from 'lucide-react'
 
@@ -54,6 +55,9 @@ export default function OnboardingPage({ profile, onComplete }) {
       toast('Failed to save. Check your connection.', 'er')
       console.error(error)
     } else {
+      // Membership mode: create a private team row so Team View works
+      // immediately. No-op in legacy mode; never blocks onboarding.
+      await ensurePrivateTeam(supabase, user.id, settings.team)
       toast('Workspace configured!', 'ok')
       onComplete()
     }

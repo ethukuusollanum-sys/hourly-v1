@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../config/supabase'
 import { useAuth } from './AuthContext'
+import { getTeammateIds } from '../lib/team'
 
 const ActivitiesContext = createContext(null)
 const PAGE_SIZE = 1000 // PostgREST default row cap
@@ -35,14 +36,13 @@ export function ActivitiesProvider({ children, profile }) {
 
     async function refreshActivities() {
       const seq = ++refreshSeq.current
-      const team2 = profile?.settings?.team
+      // Dual-mode: membership rows if the teams schema is installed,
+      // legacy settings.team string matching before that (see lib/team).
       let ids = [userId]
-      if (team2) {
-        const { data: teammates } = await supabase
-          .from('profiles')
-          .select('id')
-          .eq('settings->>team', team2)
-        ids = [userId, ...(teammates?.map(t => t.id) || [])]
+      try {
+        ids = await getTeammateIds(supabase, userId, profile?.settings?.team)
+      } catch (err) {
+        console.error('Failed to resolve teammates; showing own logs only', err)
       }
 
       // Page through results: a single select silently truncates at the

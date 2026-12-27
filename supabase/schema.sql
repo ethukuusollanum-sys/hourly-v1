@@ -3,6 +3,15 @@
 -- NOTE: editing this file does not change the live database — someone with
 -- Supabase access must run it. In particular the work_start column below is
 -- required for log start times to persist.
+--
+-- TEAM MEMBERSHIP MIGRATION — ROLLOUT ORDER MATTERS:
+--   1. Deploy the dual-mode client FIRST (it detects whether the teams
+--      tables exist and falls back to legacy settings.team matching).
+--   2. Then run this whole file in the Supabase SQL Editor.
+--   3. Verify with supabase/TEAM-MIGRATION.md (create/join/leave with
+--      two accounts; changing settings.team must grant nothing).
+-- After step 2, team access comes ONLY from team_members rows; the
+-- settings.team string is display-only and grants nothing.
 
 -- 1. Profiles table (extends auth.users)
 CREATE TABLE IF NOT EXISTS profiles (
@@ -43,27 +52,325 @@ CREATE INDEX IF NOT EXISTS idx_activities_date ON activities(date);
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE activities ENABLE ROW LEVEL SECURITY;
 
--- Helper: current user's team, SECURITY DEFINER so RLS policies do not
--- recursively query profiles from within a profiles policy.
-CREATE OR REPLACE FUNCTION public.current_team()
-RETURNS TEXT
+-- 3b. Team membership (replaces guessable settings.team string matching).
+-- Access to teammates' profiles/activities comes only from team_members.
+CREATE TABLE IF NOT EXISTS teams (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT NOT NULL CHECK (char_length(btrim(name)) >= 1),
+  join_code TEXT NOT NULL UNIQUE,
+  created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS team_members (
+  team_id UUID NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('owner', 'member')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (team_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_team_members_user ON team_members(user_id);
+CREATE INDEX IF NOT EXISTS idx_team_members_team ON team_members(team_id);
+
+ALTER TABLE teams ENABLE ROW LEVEL SECURITY;
+ALTER TABLE team_members ENABLE ROW LEVEL SECURITY;
+
+-- Membership helpers. SECURITY DEFINER so policies on profiles /
+-- activities / team_members can check membership without recursive RLS.
+CREATE OR REPLACE FUNCTION public.is_team_member(tid UUID)
+RETURNS BOOLEAN
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT NULLIF(settings->>'team', '') FROM public.profiles WHERE id = auth.uid()
+  SELECT EXISTS (
+    SELECT 1 FROM public.team_members
+    WHERE team_id = tid AND user_id = auth.uid()
+  )
 $$;
+
+CREATE OR REPLACE FUNCTION public.is_team_owner(tid UUID)
+RETURNS BOOLEAN
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.team_members
+    WHERE team_id = tid AND user_id = auth.uid() AND role = 'owner'
+  )
+$$;
+
+CREATE OR REPLACE FUNCTION public.shares_team_with(other UUID)
+RETURNS BOOLEAN
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT other = auth.uid() OR EXISTS (
+    SELECT 1
+    FROM public.team_members mine
+    JOIN public.team_members theirs ON theirs.team_id = mine.team_id
+    WHERE mine.user_id = auth.uid() AND theirs.user_id = other
+  )
+$$;
+
+CREATE OR REPLACE FUNCTION public.my_team_ids()
+RETURNS SETOF UUID
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT team_id FROM public.team_members WHERE user_id = auth.uid()
+$$;
+
+REVOKE ALL ON FUNCTION public.is_team_member(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.is_team_owner(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.shares_team_with(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.my_team_ids() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_team_member(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_team_owner(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.shares_team_with(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.my_team_ids() TO authenticated;
+
+-- Join-code generator: 8 chars, unambiguous alphabet (no I/O/0/1).
+-- Internal only — called from SECURITY DEFINER RPCs and the backfill.
+CREATE OR REPLACE FUNCTION public.gen_join_code()
+RETURNS TEXT
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  alphabet CONSTANT TEXT := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  code TEXT;
+  i INT;
+BEGIN
+  LOOP
+    code := '';
+    FOR i IN 1..8 LOOP
+      code := code || substr(alphabet, 1 + floor(random() * 32)::int, 1);
+    END LOOP;
+    EXIT WHEN NOT EXISTS (SELECT 1 FROM public.teams t WHERE t.join_code = code);
+  END LOOP;
+  RETURN code;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.gen_join_code() FROM PUBLIC;
+
+-- Create a team and become its owner (one RPC avoids the RLS
+-- chicken-and-egg of inserting a team you cannot yet SELECT).
+CREATE OR REPLACE FUNCTION public.create_team(team_name TEXT)
+RETURNS TABLE (id UUID, name TEXT, join_code TEXT, role TEXT)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_name TEXT := btrim(coalesce(team_name, ''));
+  v_team_id UUID;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '28000';
+  END IF;
+  IF char_length(v_name) < 1 OR char_length(v_name) > 60 THEN
+    RAISE EXCEPTION 'Team name must be 1-60 characters' USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO public.teams (name, join_code, created_by)
+  VALUES (v_name, public.gen_join_code(), v_uid)
+  RETURNING teams.id INTO v_team_id;
+  INSERT INTO public.team_members (team_id, user_id, role)
+  VALUES (v_team_id, v_uid, 'owner');
+  RETURN QUERY
+    SELECT t.id, t.name, t.join_code, 'owner'::text
+    FROM public.teams t WHERE t.id = v_team_id;
+END;
+$$;
+
+-- Join by code. SECURITY DEFINER so teams cannot be enumerated: the
+-- caller only ever learns about the one team whose code they presented.
+CREATE OR REPLACE FUNCTION public.join_team_by_code(code TEXT)
+RETURNS TABLE (id UUID, name TEXT, join_code TEXT, role TEXT)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_code TEXT := upper(regexp_replace(coalesce(code, ''), '[^A-Za-z0-9]', '', 'g'));
+  v_team_id UUID;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '28000';
+  END IF;
+  SELECT t.id INTO v_team_id FROM public.teams t WHERE t.join_code = v_code;
+  IF v_team_id IS NULL THEN
+    RAISE EXCEPTION 'Invalid join code' USING ERRCODE = 'P0002';
+  END IF;
+  INSERT INTO public.team_members (team_id, user_id, role)
+  VALUES (v_team_id, v_uid, 'member')
+  ON CONFLICT (team_id, user_id) DO NOTHING;
+  RETURN QUERY
+    SELECT t.id, t.name, t.join_code, m.role
+    FROM public.teams t
+    JOIN public.team_members m ON m.team_id = t.id AND m.user_id = v_uid
+    WHERE t.id = v_team_id;
+END;
+$$;
+
+-- Owner-only join-code rotation (e.g. after a code leaks).
+CREATE OR REPLACE FUNCTION public.regenerate_join_code(tid UUID)
+RETURNS TEXT
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_code TEXT;
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_team_owner(tid) THEN
+    RAISE EXCEPTION 'Only the team owner can regenerate the join code'
+      USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.teams t SET join_code = public.gen_join_code()
+  WHERE t.id = tid
+  RETURNING t.join_code INTO v_code;
+  RETURN v_code;
+END;
+$$;
+
+-- Leave a team. Last member out deletes the team; if the owner leaves
+-- and members remain, the earliest-joined member is promoted to owner.
+CREATE OR REPLACE FUNCTION public.leave_team(tid UUID)
+RETURNS VOID
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_was_owner BOOLEAN;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '28000';
+  END IF;
+  SELECT (m.role = 'owner') INTO v_was_owner
+  FROM public.team_members m
+  WHERE m.team_id = tid AND m.user_id = v_uid;
+  IF v_was_owner IS NULL THEN
+    RAISE EXCEPTION 'Not a member of this team' USING ERRCODE = 'P0002';
+  END IF;
+
+  DELETE FROM public.team_members
+  WHERE team_id = tid AND user_id = v_uid;
+
+  IF NOT EXISTS (SELECT 1 FROM public.team_members WHERE team_id = tid) THEN
+    DELETE FROM public.teams WHERE id = tid;
+  ELSIF v_was_owner AND NOT EXISTS (
+    SELECT 1 FROM public.team_members
+    WHERE team_id = tid AND role = 'owner'
+  ) THEN
+    UPDATE public.team_members m SET role = 'owner'
+    WHERE m.team_id = tid AND m.user_id = (
+      SELECT user_id FROM public.team_members
+      WHERE team_id = tid
+      ORDER BY created_at ASC, user_id ASC
+      LIMIT 1
+    );
+  END IF;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.create_team(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.join_team_by_code(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.regenerate_join_code(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.leave_team(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.create_team(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.join_team_by_code(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.regenerate_join_code(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.leave_team(UUID) TO authenticated;
+
+-- Teams / members RLS. Note there is deliberately NO INSERT policy on
+-- team_members: membership is created only via create_team /
+-- join_team_by_code (SECURITY DEFINER), so knowing a team id is not
+-- enough to join it. No UPDATE policy either: role changes happen only
+-- inside leave_team.
+DROP POLICY IF EXISTS "Members can view their teams" ON teams;
+CREATE POLICY "Members can view their teams" ON teams
+  FOR SELECT TO authenticated USING (public.is_team_member(id));
+
+DROP POLICY IF EXISTS "Users can create teams" ON teams;
+CREATE POLICY "Users can create teams" ON teams
+  FOR INSERT TO authenticated WITH CHECK (created_by = auth.uid());
+
+DROP POLICY IF EXISTS "Owners can update their teams" ON teams;
+CREATE POLICY "Owners can update their teams" ON teams
+  FOR UPDATE TO authenticated
+  USING (public.is_team_owner(id)) WITH CHECK (public.is_team_owner(id));
+
+DROP POLICY IF EXISTS "Owners can delete their teams" ON teams;
+CREATE POLICY "Owners can delete their teams" ON teams
+  FOR DELETE TO authenticated USING (public.is_team_owner(id));
+
+DROP POLICY IF EXISTS "Members can view co-members" ON team_members;
+CREATE POLICY "Members can view co-members" ON team_members
+  FOR SELECT TO authenticated
+  USING (user_id = auth.uid() OR public.is_team_member(team_id));
+
+DROP POLICY IF EXISTS "Users can leave or owners remove members" ON team_members;
+CREATE POLICY "Users can leave or owners remove members" ON team_members
+  FOR DELETE TO authenticated
+  USING (user_id = auth.uid() OR public.is_team_owner(team_id));
+
+-- Backfill (runs once, only while no teams exist, so re-running this
+-- file never duplicates teams/members): one team per distinct non-empty
+-- settings.team string — including generated personal 'team-xxxxxx'
+-- names, so nobody loses their current Team View. Earliest profile in
+-- each string-team becomes owner.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.teams) THEN
+    RETURN;
+  END IF;
+
+  INSERT INTO public.teams (name, join_code, created_by)
+  SELECT
+    names.team_name,
+    public.gen_join_code(),
+    (SELECT p.id FROM public.profiles p
+      WHERE btrim(p.settings->>'team') = names.team_name
+      ORDER BY p.created_at ASC NULLS LAST, p.id ASC
+      LIMIT 1)
+  FROM (
+    SELECT DISTINCT btrim(settings->>'team') AS team_name
+    FROM public.profiles
+    WHERE settings->>'team' IS NOT NULL
+      AND btrim(settings->>'team') <> ''
+  ) names;
+
+  INSERT INTO public.team_members (team_id, user_id, role, created_at)
+  SELECT
+    t.id,
+    p.id,
+    CASE WHEN p.id = (
+      SELECT p2.id FROM public.profiles p2
+      WHERE btrim(p2.settings->>'team') = t.name
+      ORDER BY p2.created_at ASC NULLS LAST, p2.id ASC
+      LIMIT 1
+    ) THEN 'owner' ELSE 'member' END,
+    coalesce(p.created_at, now())
+  FROM public.profiles p
+  JOIN public.teams t ON t.name = btrim(p.settings->>'team')
+  WHERE p.settings->>'team' IS NOT NULL
+    AND btrim(p.settings->>'team') <> ''
+  ON CONFLICT (team_id, user_id) DO NOTHING;
+END $$;
 
 -- 4. Profiles policies
 DROP POLICY IF EXISTS "Users can view own profile" ON profiles;
 CREATE POLICY "Users can view own profile" ON profiles
   FOR SELECT USING (auth.uid() = id);
 
+-- Co-member profiles only. NOTE: RLS is row-level, so co-members can
+-- read every column of these rows (email, settings) via the API even
+-- though the client selects only id/name/email/photo/role. Treat
+-- profile fields as visible to your team.
 DROP POLICY IF EXISTS "Users can view teammate profiles" ON profiles;
 CREATE POLICY "Users can view teammate profiles" ON profiles
-  FOR SELECT USING (
-    public.current_team() IS NOT NULL
-    AND settings->>'team' = public.current_team()
-  );
+  FOR SELECT TO authenticated USING (public.shares_team_with(id));
 
 DROP POLICY IF EXISTS "Users can update own profile" ON profiles;
 CREATE POLICY "Users can update own profile" ON profiles
@@ -80,12 +387,7 @@ CREATE POLICY "Users can view own activities" ON activities
 
 DROP POLICY IF EXISTS "Users can view teammate activities" ON activities;
 CREATE POLICY "Users can view teammate activities" ON activities
-  FOR SELECT USING (
-    public.current_team() IS NOT NULL
-    AND user_id IN (
-      SELECT id FROM profiles WHERE settings->>'team' = public.current_team()
-    )
-  );
+  FOR SELECT TO authenticated USING (public.shares_team_with(user_id));
 
 DROP POLICY IF EXISTS "Users can insert own activities" ON activities;
 CREATE POLICY "Users can insert own activities" ON activities
@@ -177,3 +479,7 @@ CREATE POLICY "Users delete own avatar" ON storage.objects
 --     AND a.date = b.date AND a.slot = b.slot AND a.ctid < b.ctid;
 -- CREATE UNIQUE INDEX IF NOT EXISTS idx_activities_unique_break
 --   ON activities (user_id, date, slot) WHERE is_break;
+
+-- 10. Legacy cleanup: string-match helper is gone; settings.team is
+--     display-only now and grants no access.
+DROP FUNCTION IF EXISTS public.current_team();
