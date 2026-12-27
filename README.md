@@ -121,3 +121,5 @@ The server proxies Anthropic API calls (protects your API key):
 | AI | Anthropic Claude (server-side proxy) |
 | Export | ExcelJS |
 | PWA | Service Worker + Manifest |
+
+<!-- Deployment trigger: P0 fixes merged in PR #1 (27 Dec 2026). -->
