@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import { useActivities } from '../context/ActivitiesContext'
-import { DAYS, MONTHS, formatDate, getToday, localDateString, isBreakActivity, H, M, hexToRgba, esc, sortByCreatedAsc } from '../lib/helpers'
+import { DAYS, MONTHS, formatDate, getToday, localDateString, isBreakActivity, H, M, hexToRgba, esc, sortByCreatedAsc, timeToMin } from '../lib/helpers'
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
 import { supabase } from '../config/supabase'
 import { useToast } from '../context/ToastContext'
@@ -153,9 +153,14 @@ export default function DailyLogs({ profile }) {
                   padding: '9px 18px', borderBottom: '1px solid var(--bd)',
                 }}>
                   <div style={{
-                    width: 80, fontFamily: 'var(--mo)', fontSize: 11,
+                    width: 118, fontFamily: 'var(--mo)', fontSize: 11,
                     color: 'var(--tx2)', flexShrink: 0,
-                  }}>{a.slot.split(' - ')[0]}</div>
+                  }}>{(() => {
+                    const start = a.work_start || a.slot.split(' - ')[0]
+                    const endMin = timeToMin(start) + (parseInt(a.duration) || 60)
+                    const end = `${String(Math.floor(endMin / 60) % 24).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`
+                    return `${start}–${end} · ${a.duration || 60}m`
+                  })()}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--tx)' }}>
                       {esc(a.name)}
@@ -164,10 +169,7 @@ export default function DailyLogs({ profile }) {
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexShrink: 0 }}>
                     <span className="tag" style={{ background: tagBg, color: col, border: `1px solid ${tagBd}` }}>
-                      <CatIcon icon={cat.icon} size={10} /> {a.category}
-                    </span>
-                    <span style={{ fontSize: 11, fontFamily: 'var(--mo)', color: 'var(--tx3)' }}>
-                      {a.duration || 60}m
+                      <CatIcon icon={cat.icon} size={10} /> {cat.name}
                     </span>
                     <button className="ib del" onClick={() => delActivity(a.id, a.name)} style={{ opacity: 0.7 }} aria-label={`Delete ${a.name}`}>
                       <Trash2 size={12} />

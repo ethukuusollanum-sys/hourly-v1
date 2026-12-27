@@ -67,7 +67,34 @@ export default function Settings({ profile, onUpdate }) {
     markDirty()
   }
 
+  const teamChanged = team.trim() !== (settings?.team || '')
+  const initialMode = loadMode()
+
+  function discardChanges() {
+    setName(profile?.name || '')
+    setRole(settings?.role || '')
+    setWorkStart(settings?.workStart || '09:00')
+    setWorkEnd(settings?.workEnd || '18:00')
+    setBreakSlots(settings?.breakSlots || [])
+    setTeam(settings?.team || '')
+    setNotif(settings?.notif || false)
+    setWorkingDays(settings?.workingDays || [1, 2, 3, 4, 5, 6])
+    const ti = THEMES.findIndex(t => t.ac === (settings?.theme?.ac || '#00d4aa'))
+    setSelectedTheme(ti >= 0 ? ti : 0)
+    applyTheme(settings?.theme || THEMES[0])
+    setUiMode(initialMode)
+    applyMode(initialMode)
+    setDirty(false)
+    toast('Changes discarded', 'inf')
+  }
+
   async function saveSettings() {
+    if (teamChanged && window.__confirm) {
+      const ok = await window.__confirm(
+        'Changing your team name changes who can see your logs in Team View. Continue?',
+        'Change team?')
+      if (!ok) return
+    }
     if (workStart >= workEnd) { toast('End time must be after start', 'er'); return }
     for (const bs of breakSlots) {
       if (!bs.start || !bs.end) { toast('Each break slot needs a start and end time', 'er'); return }
@@ -247,6 +274,11 @@ export default function Settings({ profile, onUpdate }) {
           <div style={{ fontSize: '11.5px', color: 'var(--tx3)', marginTop: 7 }}>
             Same team name = shared Team View.
           </div>
+          {teamChanged && (
+            <div role="alert" style={{ fontSize: '11.5px', color: 'var(--or)', marginTop: 7 }}>
+              Changing your team changes who can see your logs in Team View.
+            </div>
+          )}
         </div>
       </div>
 
@@ -406,6 +438,16 @@ export default function Settings({ profile, onUpdate }) {
           {saving ? 'Saving…' : dirty ? 'Save Changes' : 'Saved'}
         </button>
       </div>
+      {dirty && <div style={{ height: 72 }} aria-hidden="true" />}
+      {dirty && (
+        <div className="sticky-save-bar" role="region" aria-label="Unsaved changes">
+          <span style={{ flex: 1, fontSize: 13, fontWeight: 600, color: 'var(--tx)' }}>Unsaved changes</span>
+          <button className="btn bs" onClick={discardChanges} disabled={saving} style={{ minHeight: 40 }}>Discard</button>
+          <button className="btn bp" onClick={saveSettings} disabled={saving} style={{ minHeight: 40 }}>
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

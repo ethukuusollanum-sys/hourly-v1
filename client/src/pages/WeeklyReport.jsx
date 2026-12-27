@@ -4,7 +4,7 @@ import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
 import { getSlots, getBreakSlots, getToday, localDateString, isBreakActivity, DAYS, H, M, esc, timeToMin, weekStart as wsFn } from '../lib/helpers'
 import SummaryCard from '../components/SummaryCard'
-import { Download, ChevronLeft, ChevronRight, Share2, Calendar, Clock, Coffee, Target, Activity, TrendingUp, ListChecks, ArrowRight, Users } from 'lucide-react'
+import { Download, ChevronLeft, ChevronRight, Share2, Calendar, ListChecks, ArrowRight, ChevronDown } from 'lucide-react'
 
 export default function WeeklyReport({ profile }) {
   const { myActivities: activities } = useActivities()
@@ -13,6 +13,7 @@ export default function WeeklyReport({ profile }) {
   const categories = profile?.categories || []
   const [weekOffset, setWeekOffset] = useState(0)
   const [animKey, setAnimKey] = useState(0)
+  const [showDetail, setShowDetail] = useState(false)
   const contentRef = useRef(null)
 
   const weekRange = useMemo(() => {
@@ -192,21 +193,30 @@ export default function WeeklyReport({ profile }) {
         )}
       </div>
 
+      {wa.length === 0 ? (
+        <div className="card m4" style={{ padding: 40, textAlign: 'center' }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--tx)', marginBottom: 6 }}>No logs this week</div>
+          <div style={{ fontSize: 12.5, color: 'var(--tx2)', marginBottom: 16 }}>
+            Log an hour on the Dashboard and your weekly report will appear here.
+          </div>
+          <button className="btn bp" onClick={() => navigate('/')} style={{ minHeight: 40 }}>Go to Dashboard</button>
+        </div>
+      ) : (<>
       <div key={`stats-${animKey}`} ref={contentRef} className="sg m4" style={{ animation: 'fi .25s ease' }}>
+        <div className="sc scb">
+          <div className="sl2">Total Logged</div>
+          <div className="sv">{H(stats.total)}<span>h</span>{M(stats.total)}<span>m</span></div>
+          <div className="su2">{H(stats.work)}h {M(stats.work)}m work · {H(stats.breaks)}h {M(stats.breaks)}m break</div>
+        </div>
         <div className="sc scg">
           <div className="sl2">Focus Score</div>
           <div className="sv">{stats.focusScore}<span>%</span></div>
           <div className="su2">work vs total</div>
         </div>
-        <div className="sc scb">
-          <div className="sl2">Work Time</div>
-          <div className="sv">{H(stats.work)}<span>h</span>{M(stats.work)}<span>m</span></div>
-          <div className="su2">{stats.workSessions} sessions</div>
-        </div>
-        <div className="sc sco">
-          <div className="sl2">Break Time</div>
-          <div className="sv">{H(stats.breaks)}<span>h</span>{M(stats.breaks)}<span>m</span></div>
-          <div className="su2">{stats.breakSessions} breaks</div>
+        <div className="sc" style={{ '--ac': 'var(--bl)' }}>
+          <div className="sl2">Avg / Day</div>
+          <div className="sv">{H(Math.round(stats.total / Math.max(1, stats.activeDays)))}<span>h</span>{M(Math.round(stats.total / Math.max(1, stats.activeDays)))}<span>m</span></div>
+          <div className="su2">across active days</div>
         </div>
         <div className="sc scgr">
           <div className="sl2">Days Active</div>
@@ -215,13 +225,45 @@ export default function WeeklyReport({ profile }) {
         </div>
       </div>
 
-      <div key={`stats2-${animKey}`} className="sg m4" style={{ animation: 'fi .3s ease' }}>
-        <div className="sc" style={{ '--ac': 'var(--bl)' }}>
-          <div className="sl2">Avg / Day</div>
-          <div className="sv">{H(Math.round(stats.total / Math.max(1, stats.activeDays)))}<span>h</span>{M(Math.round(stats.total / Math.max(1, stats.activeDays)))}<span>m</span></div>
-          <div className="su2">across active days</div>
+        <div className="card m4">
+          <div className="ch"><div className="ct">Daily Hours</div></div>
+          <div style={{ padding: '16px 18px' }} aria-label={`Bar chart: Daily hours for ${workingDayLabels.join(', ')}`}>
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 80 }}>
+              {workingDaysInWeek.map((d, i) => {
+                const pct = stats.maxDay > 0 ? Math.round((stats.dayMins[i] / stats.maxDay) * 100) || 0 : 0
+                const isT = d === getToday()
+                return (
+                  <div key={d} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                    <div style={{ fontSize: 9.5, fontFamily: 'var(--mo)', color: 'var(--tx2)', whiteSpace: 'nowrap' }}>
+                      {stats.dayMins[i] > 0 ? `${H(stats.dayMins[i])}h${M(stats.dayMins[i]) ? String(M(stats.dayMins[i])).padStart(2, '0') : ''}` : '0'}
+                    </div>
+                    <div style={{
+                      width: '100%', background: isT ? 'var(--ac)' : 'var(--bd2)',
+                      borderRadius: '4px 4px 0 0', height: `${Math.max(3, pct)}%`,
+                      minHeight: 3, transition: 'height .5s ease',
+                    }} title={`${workingDayLabels[i]}: ${H(stats.dayMins[i])}h ${M(stats.dayMins[i])}m`} />
+                    <div style={{
+                      fontSize: 9, color: isT ? 'var(--ac)' : 'var(--tx3)',
+                      fontWeight: isT ? 700 : 400,
+                    }}>{workingDayLabels[i]}</div>
+                  </div>
+                )
+              })}
+            </div>
+            <div style={{ marginTop: 10, fontSize: 11, color: 'var(--tx2)', fontFamily: 'var(--mo)', textAlign: 'center' }}>
+              {workingDaysInWeek.map((d, i) => `${workingDayLabels[i]} ${H(stats.dayMins[i])}h${M(stats.dayMins[i]) ? String(M(stats.dayMins[i])).padStart(2, '0') + 'm' : ''}`).join(' · ')}
+            </div>
+          </div>
         </div>
-        <div className="sc" style={{ '--ac': 'var(--pu)' }}>
+
+      <button type="button" className="details-toggle" aria-expanded={showDetail}
+        onClick={() => setShowDetail(v => !v)} style={{ marginBottom: 12 }}>
+        More detail
+        <ChevronDown size={14} style={{ transform: showDetail ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
+      </button>
+      {showDetail && (<>
+      <div key={`stats2-${animKey}`} className="sg m4" style={{ animation: 'fi .3s ease' }}>
+                <div className="sc" style={{ '--ac': 'var(--pu)' }}>
           <div className="sl2">Most Active</div>
           <div className="sv" style={{ fontSize: 18 }}>
             {stats.maxDayIdx >= 0 ? workingDayLabels[stats.maxDayIdx] : '–'}
@@ -244,8 +286,7 @@ export default function WeeklyReport({ profile }) {
         </div>
       </div>
 
-      <div className="tc2 m4">
-        <div className="card">
+        <div className="card m4">
           <div className="ch"><div className="ct">Work vs Break</div></div>
           <div style={{ padding: '18px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
             <div role="img" aria-label={`Donut chart: Work ${stats.focusScore}%, Break ${100 - stats.focusScore}%`} style={{
@@ -271,36 +312,6 @@ export default function WeeklyReport({ profile }) {
           </div>
         </div>
 
-        <div className="card">
-          <div className="ch"><div className="ct">Daily Hours</div></div>
-          <div style={{ padding: '16px 18px' }} aria-label={`Bar chart: Daily hours for ${workingDayLabels.join(', ')}`}>
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 80 }}>
-              {workingDaysInWeek.map((d, i) => {
-                const pct = stats.maxDay > 0 ? Math.round((stats.dayMins[i] / stats.maxDay) * 100) || 0 : 0
-                const isT = d === getToday()
-                return (
-                  <div key={d} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                    <div style={{
-                      width: '100%', background: isT ? 'var(--ac)' : 'var(--bd2)',
-                      borderRadius: '4px 4px 0 0', height: `${Math.max(3, pct)}%`,
-                      minHeight: 3, transition: 'height .5s ease',
-                    }} title={`${workingDayLabels[i]}: ${H(stats.dayMins[i])}h ${M(stats.dayMins[i])}m`} />
-                    <div style={{
-                      fontSize: 9, color: isT ? 'var(--ac)' : 'var(--tx3)',
-                      fontWeight: isT ? 700 : 400,
-                    }}>{workingDayLabels[i]}</div>
-                  </div>
-                )
-              })}
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: '10.5px', color: 'var(--tx3)', fontFamily: 'var(--mo)' }}>
-              <span>{H(stats.minDay)}h {M(stats.minDay)}m</span>
-              <span>avg {H(Math.round(stats.total / stats.workingDayCount))}h {M(Math.round(stats.total / stats.workingDayCount))}m</span>
-              <span>{H(stats.maxDay)}h {M(stats.maxDay)}m</span>
-            </div>
-          </div>
-        </div>
-      </div>
 
       <div className="card m4">
         <div className="ch"><div className="ct">Weekly Summary</div></div>
@@ -444,6 +455,8 @@ export default function WeeklyReport({ profile }) {
         </div>
       </div>
 
+      </>)}
+
       <div className="card m4">
         <div className="ch"><div className="ct">Quick Actions</div></div>
         <div style={{ padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -459,7 +472,9 @@ export default function WeeklyReport({ profile }) {
         </div>
       </div>
 
-      <SummaryCard profile={profile} weekRange={{ start: weekRange[0], end: weekRange[6] }} />
+      </>)}
+
+      {wa.length > 0 && <SummaryCard profile={profile} weekRange={{ start: weekRange[0], end: weekRange[6] }} />}
     </div>
   )
 }
