@@ -317,3 +317,35 @@ export function calculateRemainingTime({ slotDuration, breaks, logs }) {
   const logTotal = (logs || []).reduce((sum, l) => sum + (l.duration || 0), 0)
   return Math.max(0, slotDuration - breakTotal - logTotal)
 }
+// Per-day schedule override: settings.dayOverrides[date] may carry any of
+// { workStart, workEnd, breakSlots } for days that differ from the usual
+// schedule (overtime, worked through break, late arrival). Fields that are
+// absent fall back to the defaults in settings. Pure — safe to unit test.
+export function getDaySchedule(settings, date) {
+  const defaultStart = settings?.workStart || '09:00'
+  const defaultEnd = settings?.workEnd || '18:00'
+  const defaultBreaks = Array.isArray(settings?.breakSlots) ? settings.breakSlots : []
+  const override = (date && settings?.dayOverrides && typeof settings.dayOverrides === 'object')
+    ? settings.dayOverrides[date]
+    : null
+  const has = key => !!override && Object.prototype.hasOwnProperty.call(override, key) && override[key] != null
+  const workStart = has('workStart') ? override.workStart : defaultStart
+  const workEnd = has('workEnd') ? override.workEnd : defaultEnd
+  const breakSlots = has('breakSlots') && Array.isArray(override.breakSlots) ? override.breakSlots : defaultBreaks
+  const type = ['holiday', 'leave', 'dayoff'].includes(override?.type) ? override.type : 'work'
+  return {
+    type,
+    isWorkingDay: type === 'work',
+    workStart,
+    workEnd,
+    breakSlots,
+    defaultStart,
+    defaultEnd,
+    defaultBreaks,
+    isOverride: has('workStart') || has('workEnd') || has('breakSlots') || type !== 'work',
+    isOvertime: timeToMin(workEnd) > timeToMin(defaultEnd),
+    overtimeMins: Math.max(0, timeToMin(workEnd) - timeToMin(defaultEnd)),
+    lateStart: timeToMin(workStart) > timeToMin(defaultStart),
+    earlyStart: timeToMin(workStart) < timeToMin(defaultStart),
+  }
+}

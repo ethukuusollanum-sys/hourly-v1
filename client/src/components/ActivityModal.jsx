@@ -3,7 +3,7 @@ import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
 import { supabase } from '../config/supabase'
 import { useAuth } from '../context/AuthContext'
-import { getToday, getSlotDuration, getSuggestedWorkStart, hasOverlapWithBreaks, parseSlot, timeToMin, minToString } from '../lib/helpers'
+import { getToday, getSlotDuration, getSuggestedWorkStart, hasOverlapWithBreaks, parseSlot, timeToMin, minToString, getDaySchedule } from '../lib/helpers'
 import { X, ChevronDown } from 'lucide-react'
 import CatIcon from './CatIcon'
 import useDialogFocus from '../hooks/useDialogFocus'
@@ -30,7 +30,10 @@ export default function ActivityModal({ profile }) {
   const modalRef = useDialogFocus(open)
 
   const categories = profile?.categories || []
-  const breakConfigs = profile?.settings?.breakSlots || []
+  // Effective breaks for the date being logged (per-day override aware:
+  // a skipped/shortened break frees that time for work logs).
+  const daySchedule = getDaySchedule(profile?.settings, slotDate || getToday())
+  const breakConfigs = daySchedule.isWorkingDay ? daySchedule.breakSlots : []
 
   const slotLimit = useMemo(() => {
     if (!slot) return 60
@@ -139,6 +142,8 @@ export default function ActivityModal({ profile }) {
     const limit = getSlotDuration(slotVal)
     const today = getToday()
     const targetDate = editData?.date || selectedDate || today
+    const targetSchedule = getDaySchedule(profile?.settings, targetDate)
+    const dayBreaks = targetSchedule.isWorkingDay ? targetSchedule.breakSlots : []
     const existLogs = activities.filter(a =>
       a.date === targetDate && a.slot === slotVal && !a.is_break && a.id !== editData?.id
     )
@@ -146,21 +151,21 @@ export default function ActivityModal({ profile }) {
       setEditId(editData.id)
       setName(editData.name)
       setCategory(editData.category || (categories[0]?.id || 'Work'))
-      setWorkStart(editData.work_start || getSuggestedWorkStart(slotVal, breakConfigs, existLogs, 1) || parseSlot(slotVal).start)
+      setWorkStart(editData.work_start || getSuggestedWorkStart(slotVal, dayBreaks, existLogs, 1) || parseSlot(slotVal).start)
       setDuration(String(editData.duration || limit))
       setNotes(editData.notes || '')
       setSlotDate(editData.date)
     } else {
       const { start: ss, end: se } = parseSlot(slotVal)
       const sMin = timeToMin(ss), eMin = timeToMin(se)
-      const brkMins = (breakConfigs || []).reduce((sum, bc) => {
+      const brkMins = (dayBreaks || []).reduce((sum, bc) => {
         if (!bc.start || !bc.end) return sum
         const over = Math.min(timeToMin(bc.end), eMin) - Math.max(timeToMin(bc.start), sMin)
         return sum + Math.max(0, over)
       }, 0)
       const logMins = existLogs.reduce((s, a) => s + (a.duration || 0), 0)
       const used = Math.max(0, limit - brkMins - logMins)
-      const suggested = getSuggestedWorkStart(slotVal, breakConfigs, existLogs, 1)
+      const suggested = getSuggestedWorkStart(slotVal, dayBreaks, existLogs, 1)
       setEditId(null)
       setName('')
       setCategory(categories[0]?.id || 'Work')

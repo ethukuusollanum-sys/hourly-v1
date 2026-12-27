@@ -150,7 +150,7 @@ export default function App() {
       <Layout profile={profile} onProfileUpdate={updateProfile}>
         <Suspense fallback={<LoadingScreen />}>
         <Routes>
-          <Route path="/" element={<Dashboard profile={profile} />} />
+          <Route path="/" element={<Dashboard profile={profile} onUpdate={updateProfile} />} />
           <Route path="/daily" element={<DailyLogs profile={profile} />} />
           <Route path="/team" element={<TeamView profile={profile} />} />
           <Route path="/weekly" element={<WeeklyReport profile={profile} />} />
