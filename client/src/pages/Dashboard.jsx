@@ -2,7 +2,7 @@ import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
 import { getSlots, getBreakSlots, getSlotDuration, getSlotSegments, getToday, localDateString, isBreakActivity, H, M, hexToRgba, esc, sortByCreatedAsc, calculateRemainingTime, minToString, parseSlot, timeToMin } from '../lib/helpers'
 import { supabase } from '../config/supabase'
-import { Pencil, Trash2, Coffee, Clock, Calendar, CircleAlert, ListChecks, Timer, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Pencil, Trash2, Coffee, Clock, Calendar, CircleAlert, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState, useEffect, useMemo } from 'react'
 import { useAuth } from '../context/AuthContext'
 import useBreakSync from '../hooks/useBreakSync'
@@ -184,6 +184,11 @@ export default function Dashboard({ profile }) {
             <span style={{ fontSize: 12, color: 'var(--tx2)' }}>Viewing previous day — you can add logs for this date</span>
           </div>
         )}
+        <div className="slot-legend" aria-hidden="true">
+          <span><i style={{ background: 'var(--ac)' }} /> Work</span>
+          <span><i style={{ background: '#f97316' }} /> Break</span>
+          <span><i style={{ background: 'var(--bd)', opacity: 0.6 }} /> Free</span>
+        </div>
         <div>
           {slots.map(slot => {
             const sa = ta.filter(a => a.slot === slot)
@@ -205,8 +210,8 @@ export default function Dashboard({ profile }) {
                   <span className={`tbg${isn ? ' nw' : ''}`}>
                     {isn ? '▶ ' : ''}{slot.split(' - ')[0]}
                   </span>
-                  <div style={{ fontSize: 10, fontFamily: 'var(--mo)', color: availMins <= 0 ? 'var(--red)' : 'var(--tx3)', marginTop: 4 }}>
-                    {availMins <= 0 ? 'Full' : `${availMins}m`}
+                  <div style={{ fontSize: 10.5, fontFamily: 'var(--mo)', color: availMins <= 0 ? 'var(--red)' : 'var(--tx2)', marginTop: 4 }}>
+                    {availMins <= 0 ? 'Full' : `${availMins}m free`}
                   </div>
                 </div>
                 <div
@@ -218,18 +223,6 @@ export default function Dashboard({ profile }) {
                   }}
                   style={{ cursor: availMins > 0 && !isFuture ? 'pointer' : 'default' }}
                 >
-                  <div className="slot-meta">
-                    <span className="slot-meta-item" title="Slot duration"><Clock size={10} /> {slotLimit}m</span>
-                    {breakMins > 0 && <span className="slot-meta-item" title="Scheduled break"><Coffee size={10} /> {breakMins}m</span>}
-                    {workMins > 0 && <span className="slot-meta-item" title="Work time"><ListChecks size={10} /> {workMins}m</span>}
-                    {userBreakMins > 0 && <span className="slot-meta-item" title="Logged break" style={{ color: '#f97316' }}><Coffee size={10} /> {userBreakMins}m</span>}
-                    <span className={`slot-avail${availMins <= 5 ? ' slot-avail-critical' : ''}`}
-                      style={{
-                        color: availMins <= 0 ? 'var(--red)' : availMins <= 15 ? '#e6a817' : 'var(--tx3)',
-                      }} title="Available time">
-                      <Timer size={10} /> {availMins}m
-                    </span>
-                  </div>
                   {(() => {
                     const segs = getSlotSegments(slot, settings?.breakSlots || [], sa)
                     const total = timeToMin(parseSlot(slot).end) - timeToMin(parseSlot(slot).start)
@@ -282,7 +275,7 @@ export default function Dashboard({ profile }) {
                       <div className="edot" style={{ background: '#f97316', boxShadow: '0 0 5px #f9731666' }} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div className="en"><Coffee size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} /> Break</div>
-                        <div className="eno">Scheduled break — {breakMins}m</div>
+                        <div className="eno">Scheduled break</div>
                       </div>
                     </div>
                   )}

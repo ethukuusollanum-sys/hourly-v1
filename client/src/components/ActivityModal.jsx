@@ -4,7 +4,7 @@ import { useToast } from '../context/ToastContext'
 import { supabase } from '../config/supabase'
 import { useAuth } from '../context/AuthContext'
 import { getToday, getSlotDuration, getSuggestedWorkStart, hasOverlapWithBreaks, parseSlot, timeToMin, minToString } from '../lib/helpers'
-import { X } from 'lucide-react'
+import { X, ChevronDown } from 'lucide-react'
 import CatIcon from './CatIcon'
 
 export default function ActivityModal({ profile }) {
@@ -21,6 +21,7 @@ export default function ActivityModal({ profile }) {
   const [duration, setDuration] = useState('60')
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
+  const [showDetails, setShowDetails] = useState(false)
   const [blurErrors, setBlurErrors] = useState({})
   const [isDirty, setIsDirty] = useState(false)
   const isDirtyRef = useRef(false)
@@ -85,6 +86,36 @@ export default function ActivityModal({ profile }) {
   const afterThisLog = Math.max(0, remaining - durNum)
   const canSave = name.trim() && durNum > 0 && timeFormatValid && !overlapError && !exceedsRemaining && !endAfterSlot
 
+  // Recognition over recall: most recent distinct tasks, tap to reuse.
+  const recentTasks = useMemo(() => {
+    const seen = new Set()
+    const out = []
+    const sorted = [...activities].sort((a, b) =>
+      String(b.created_at || b.date || '').localeCompare(String(a.created_at || a.date || '')))
+    for (const a of sorted) {
+      if (a.is_break || !a.name?.trim()) continue
+      const key = a.name.trim().toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ name: a.name.trim(), category: a.category })
+      if (out.length >= 6) break
+    }
+    return out
+  }, [activities])
+
+  const durationPresets = [15, 30, 45, 60].filter(m => m <= remaining)
+  const showFullSlot = remaining > 0 && !durationPresets.includes(remaining)
+
+  const saveReason = saving ? null
+    : !name.trim() ? 'Add a task name'
+    : durNum <= 0 ? 'Enter a duration'
+    : exceedsRemaining ? `Duration exceeds ${remaining}m free`
+    : !timeFormatValid ? 'Set a valid start time (HH:MM) in Details'
+    : overlapError ? 'Overlaps your scheduled break — adjust start time in Details'
+    : endAfterSlot ? 'Ends after this slot — shorten duration or adjust start time'
+    : slotDate && slotDate > getToday() ? 'Future date logs cannot be added'
+    : null
+
   function validateOnBlur(field) {
     const errs = { ...blurErrors }
     if (field === 'workStart') {
@@ -133,10 +164,11 @@ export default function ActivityModal({ profile }) {
       setName('')
       setCategory(categories[0]?.id || 'Work')
       setWorkStart(suggested || parseSlot(slotVal).start)
-      setDuration(String(Math.max(1, used)))
+      setDuration(String(Math.max(1, Math.min(60, used))))
       setNotes('')
       setSlotDate(targetDate)
     }
+    setShowDetails(!!editData && !!(editData.notes || editData.work_start))
     setBlurErrors({})
     setIsDirty(false)
     setOpen(true)
@@ -280,14 +312,29 @@ export default function ActivityModal({ profile }) {
           </button>
         </div>
         <div className="mb2">
-          <div style={{ display: 'flex', gap: 12, marginBottom: 14, fontSize: 11, fontFamily: 'var(--mo)', color: 'var(--tx2)' }}>
-            <span>Slot: {slotLimit}m</span>
-            <span>Break: {breakTotal}m</span>
-            <span>Logged: {logTotal}m</span>
-            <span style={{ color: remaining <= 0 ? 'var(--red)' : remaining <= 15 ? '#e6a817' : 'var(--ac)', fontWeight: 700 }}>Avail: {remaining}m</span>
+          <div style={{ fontSize: 12, fontFamily: 'var(--mo)', color: remaining <= 0 ? 'var(--red)' : 'var(--tx2)' }}>
+            {remaining > 0 ? `${remaining}m free in this slot` : 'This slot is full'}
+            {durNum > 0 && !exceedsRemaining && !endAfterSlot && remaining > 0 && (
+              <span style={{ color: 'var(--tx3)' }}> · after this log: {afterThisLog}m free</span>
+            )}
           </div>
           <div className="fd">
             <label>What did you work on?</label>
+            {!editId && recentTasks.length > 0 && (
+              <div className="cg" style={{ gap: 6, marginBottom: 2 }}>
+                {recentTasks.map(t => (
+                  <button
+                    key={t.name.toLowerCase()}
+                    type="button"
+                    className={`chip chip-lg${name.trim().toLowerCase() === t.name.toLowerCase() ? ' on' : ''}`}
+                    aria-pressed={name.trim().toLowerCase() === t.name.toLowerCase()}
+                    onClick={() => { setName(t.name); if (t.category) setCategory(t.category); setIsDirty(true) }}
+                  >
+                    {t.name}
+                  </button>
+                ))}
+              </div>
+            )}
             <input
               type="text"
               placeholder="Code review, Bug fix, Client call…"
@@ -298,101 +345,123 @@ export default function ActivityModal({ profile }) {
               autoFocus
             />
           </div>
-          <div className="tc2">
-            <div className="fd">
-              <label>Category</label>
-              <div className="cg" style={{ gap: 4 }}>
-                {categories.map(cat => (
-                  <button
-                    key={cat.id}
-                    className={`chip${category === cat.id ? ' on' : ''}`}
-                    onClick={() => { setCategory(cat.id); setIsDirty(true) }}
-                  >
-                    <CatIcon icon={cat.icon} size={11} /> {cat.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="fd">
-              <label>Start Time</label>
-              <div className="iw">
-                <input
-                  type="text"
-                  placeholder="HH:MM"
-                  value={workStart}
-                  onChange={e => { setWorkStart(e.target.value); setIsDirty(true) }}
-                  onBlur={() => validateOnBlur('workStart')}
-                  onKeyDown={e => { if (e.key === 'Enter' && canSave) save() }}
-                  maxLength={5}
-                  style={blurErrors.workStart || overlapError ? { borderColor: 'var(--red)' } : undefined}
-                />
-              </div>
-              {blurErrors.workStart && <div className="errmsg" role="alert">{blurErrors.workStart}</div>}
-              {overlapError && !blurErrors.workStart && <div className="errmsg" role="alert">{overlapError}</div>}
-              {!blurErrors.workStart && startAfterSlotEnd && <div className="errmsg" role="alert">Start time is outside this slot</div>}
-              {!blurErrors.workStart && workStart && !timeFormatValid && <div className="errmsg" role="alert">Use HH:MM format (e.g. 09:30)</div>}
+          <div className="fd">
+            <label>Category</label>
+            <div className="cg" style={{ gap: 4 }}>
+              {categories.map(cat => (
+                <button
+                  key={cat.id}
+                  className={`chip${category === cat.id ? ' on' : ''}`}
+                  aria-pressed={category === cat.id}
+                  onClick={() => { setCategory(cat.id); setIsDirty(true) }}
+                >
+                  <CatIcon icon={cat.icon} size={11} /> {cat.name}
+                </button>
+              ))}
             </div>
           </div>
-          <div className="tc2">
-            <div className="fd">
-              <label>Duration (min)</label>
+          <div className="fd">
+            <label>Duration</label>
+            <div className="cg" style={{ gap: 6 }}>
+              {durationPresets.map(m => (
+                <button
+                  key={m}
+                  type="button"
+                  className={`chip chip-lg${durNum === m ? ' on' : ''}`}
+                  aria-pressed={durNum === m}
+                  onClick={() => { setDuration(String(m)); setIsDirty(true) }}
+                >
+                  {m}m
+                </button>
+              ))}
+              {showFullSlot && (
+                <button
+                  type="button"
+                  className={`chip chip-lg${durNum === remaining ? ' on' : ''}`}
+                  aria-pressed={durNum === remaining}
+                  onClick={() => { setDuration(String(remaining)); setIsDirty(true) }}
+                >
+                  Full slot ({remaining}m)
+                </button>
+              )}
               <input
                 type="text"
                 inputMode="numeric"
+                aria-label="Duration in minutes"
                 value={duration}
                 onChange={e => { setDuration(e.target.value); setIsDirty(true) }}
                 onBlur={() => validateOnBlur('duration')}
                 onKeyDown={e => { if (e.key === 'Enter' && canSave) save() }}
                 maxLength={3}
-                style={blurErrors.duration || exceedsRemaining || endAfterSlot ? { borderColor: 'var(--red)' } : undefined}
+                style={{ width: 72, ...(blurErrors.duration || exceedsRemaining || endAfterSlot ? { borderColor: 'var(--red)' } : {}) }}
               />
-              <div style={{ fontSize: 11.5, color: 'var(--tx3)', marginTop: 3, display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span>Used: {logTotal}m</span>
-                  <span>&middot;</span>
-                  <span>Limit: {slotLimit}m</span>
-                  <span>&middot;</span>
-                  <span style={{ color: remaining <= 5 ? 'var(--red)' : remaining <= 15 ? '#e6a817' : 'var(--ac)', fontWeight: 600 }}>Avail: {remaining}m</span>
-                </div>
-                {durNum > 0 && !exceedsRemaining && !endAfterSlot && (
-                  <span style={{ color: 'var(--tx2)' }}>After this log: {afterThisLog}m remaining</span>
-                )}
-                {blurErrors.duration && durNum > 0 && (
-                  <span style={{ color: 'var(--red)' }} role="alert">{blurErrors.duration}</span>
-                )}
-                {!blurErrors.duration && exceedsRemaining && durNum > 0 && (
-                  <span style={{ color: 'var(--red)' }} role="alert">Entered duration exceeds available time in this slot</span>
-                )}
-                {!blurErrors.duration && endAfterSlot && durNum > 0 && (
-                  <span style={{ color: 'var(--red)' }} role="alert">Work end time exceeds slot boundary</span>
-                )}
-              </div>
+              <span style={{ alignSelf: 'center', fontSize: 12, color: 'var(--tx3)' }}>min</span>
             </div>
-            <div className="fd">
-              <label>End Time</label>
-              <div className="iw">
-                <input
-                  type="text"
-                  placeholder="--:--"
-                  value={workStart && durNum > 0 ? minToString(workStartMin + durNum) : '–'}
-                  readOnly
-                  disabled
-                  style={{ opacity: 0.6, cursor: 'default' }}
+            {blurErrors.duration && durNum > 0 && (
+              <div className="errmsg" role="alert">{blurErrors.duration}</div>
+            )}
+          </div>
+          <button
+            type="button"
+            className="details-toggle"
+            aria-expanded={showDetails}
+            onClick={() => setShowDetails(v => !v)}
+          >
+            Details
+            <ChevronDown size={14} style={{ transform: showDetails ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
+          </button>
+          {showDetails && (
+            <>
+              <div className="tc2">
+                <div className="fd">
+                  <label>Start Time</label>
+                  <div className="iw">
+                    <input
+                      type="text"
+                      placeholder="HH:MM"
+                      value={workStart}
+                      onChange={e => { setWorkStart(e.target.value); setIsDirty(true) }}
+                      onBlur={() => validateOnBlur('workStart')}
+                      onKeyDown={e => { if (e.key === 'Enter' && canSave) save() }}
+                      maxLength={5}
+                      style={blurErrors.workStart || overlapError ? { borderColor: 'var(--red)' } : undefined}
+                    />
+                  </div>
+                  {blurErrors.workStart && <div className="errmsg" role="alert">{blurErrors.workStart}</div>}
+                  {overlapError && !blurErrors.workStart && <div className="errmsg" role="alert">{overlapError}</div>}
+                  {!blurErrors.workStart && startAfterSlotEnd && <div className="errmsg" role="alert">Start time is outside this slot</div>}
+                  {!blurErrors.workStart && workStart && !timeFormatValid && <div className="errmsg" role="alert">Use HH:MM format (e.g. 09:30)</div>}
+                </div>
+                <div className="fd">
+                  <label>End Time</label>
+                  <div className="iw">
+                    <input
+                      type="text"
+                      placeholder="--:--"
+                      value={workStart && durNum > 0 ? minToString(workStartMin + durNum) : '–'}
+                      readOnly
+                      disabled
+                      style={{ opacity: 0.6, cursor: 'default' }}
+                    />
+                  </div>
+                </div>
+              </div>
+              <div className="fd">
+                <label>Notes <span style={{ color: 'var(--tx3)' }}>(optional)</span></label>
+                <textarea
+                  value={notes}
+                  onChange={e => { setNotes(e.target.value); setIsDirty(true) }}
+                  onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canSave) save() }}
+                  placeholder="Context, outcome, blockers…"
                 />
               </div>
-            </div>
-          </div>
-          <div className="fd">
-            <label>Notes <span style={{ color: 'var(--tx3)' }}>(optional)</span></label>
-            <textarea
-              value={notes}
-              onChange={e => { setNotes(e.target.value); setIsDirty(true) }}
-              onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canSave) save() }}
-              placeholder="Context, outcome, blockers…"
-            />
-          </div>
+            </>
+          )}
         </div>
         <div className="mf">
+          {saveReason && (
+            <span role="alert" style={{ marginRight: 'auto', fontSize: 12, color: 'var(--tx2)' }}>{saveReason}</span>
+          )}
           <button className="btn bg2 bsm" onClick={handleClose}>Cancel</button>
           <button className="btn bp bsm" onClick={save} disabled={saving || !canSave}>
             {saving ? 'Saving…' : 'Save Log'}
