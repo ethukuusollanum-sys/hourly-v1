@@ -137,7 +137,7 @@ export default function DayScheduleModal({ open, date, settings, dayLogs, onClos
       >
         <div className="mh">
           <div>
-            <div className="mt2">Adjust day</div>
+            <h2 className="mt2">Adjust day</h2>
             <div className="ms">{date} · usual {schedule.defaultStart}–{schedule.defaultEnd}</div>
           </div>
           <button className="ib" onClick={onClose} style={{ width: 40, height: 40 }} aria-label="Close">
@@ -256,7 +256,7 @@ export default function DayScheduleModal({ open, date, settings, dayLogs, onClos
               </div>
 
               {outsideLogs.length > 0 && (
-                <div className="errmsg" role="alert" style={{ color: 'var(--or, #f59e0b)' }}>
+                <div className="errmsg" role="alert" style={{ color: 'var(--or)' }}>
                   {outsideLogs.length} log{outsideLogs.length === 1 ? '' : 's'} outside these hours will be
                   hidden from the timeline (still counted in stats).
                 </div>

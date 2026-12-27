@@ -319,10 +319,10 @@ export default function ActivityModal({ profile }) {
       <div className="modal" ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={editId ? 'Edit Task' : 'Log Task'} onClick={e => e.stopPropagation()}>
         <div className="mh">
           <div>
-            <div className="mt2">{editId ? 'Edit Task' : 'Log Task'}</div>
+            <h2 className="mt2">{editId ? 'Edit Task' : 'Log Task'}</h2>
             <div className="ms">{slotDate || '–'} · {slot || '–'}</div>
           </div>
-          <button className="ib" onClick={handleClose} style={{ width: 28, height: 28 }} aria-label="Close">
+          <button className="ib" onClick={handleClose} aria-label="Close">
             <X size={15} />
           </button>
         </div>
@@ -409,12 +409,14 @@ export default function ActivityModal({ profile }) {
                 onBlur={() => validateOnBlur('duration')}
                 onKeyDown={e => { if (e.key === 'Enter' && canSave) save() }}
                 maxLength={3}
-                style={{ width: 72, ...(blurErrors.duration || exceedsRemaining || endAfterSlot ? { borderColor: 'var(--red)' } : {}) }}
+                aria-invalid={!!(blurErrors.duration || exceedsRemaining || endAfterSlot)}
+                aria-describedby={blurErrors.duration ? 'am-duration-error' : undefined}
+                style={{ width: 72 }}
               />
               <span style={{ alignSelf: 'center', fontSize: 12, color: 'var(--tx3)' }}>min</span>
             </div>
             {blurErrors.duration && durNum > 0 && (
-              <div className="errmsg" role="alert">{blurErrors.duration}</div>
+              <div className="errmsg" role="alert" id="am-duration-error">{blurErrors.duration}</div>
             )}
           </div>
           <button
@@ -441,7 +443,7 @@ export default function ActivityModal({ profile }) {
                       onBlur={() => validateOnBlur('workStart')}
                       onKeyDown={e => { if (e.key === 'Enter' && canSave) save() }}
                       maxLength={5}
-                      style={blurErrors.workStart || overlapError ? { borderColor: 'var(--red)' } : undefined}
+                      aria-invalid={!!(blurErrors.workStart || overlapError || startAfterSlotEnd || (workStart && !timeFormatValid))}
                     />
                   </div>
                   {blurErrors.workStart && <div className="errmsg" role="alert">{blurErrors.workStart}</div>}

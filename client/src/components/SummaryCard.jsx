@@ -152,7 +152,7 @@ export default function SummaryCard({ profile, weekRange }) {
       <div className="ch">
         <div className="ct" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Brain size={15} />
-          <span>AI Productivity Summary</span>
+          <span>Productivity Summary</span>
         </div>
         <div style={{ position: 'relative' }}>
           <button
@@ -288,7 +288,7 @@ export default function SummaryCard({ profile, weekRange }) {
             <div style={{ padding: '16px 0', textAlign: 'center' }}>
               <div style={{ fontSize: 13, color: 'var(--tx2)' }}>
                 {filteredActivities.length === 0
-                  ? 'No activities logged for this period. Start tracking your work to generate AI productivity insights.'
+                  ? 'No activities logged for this period. Start tracking your work to generate your productivity summary.'
                   : 'Click "Generate" for a personalized productivity analysis.'}
               </div>
             </div>

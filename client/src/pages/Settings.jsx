@@ -158,7 +158,7 @@ export default function Settings({ profile, onUpdate }) {
   return (
     <div style={{ maxWidth: 500, margin: '0 auto' }}>
       <h1 className="sr-only">Profile &amp; Settings</h1>
-      <h2 style={{ fontSize: 11, fontWeight: 700, color: 'var(--tx3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 10 }}>Profile</h2>
+      <h2 className="section-label">Profile</h2>
       <div className="card m4">
         <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
@@ -182,8 +182,8 @@ export default function Settings({ profile, onUpdate }) {
               onChange={e => { if (window.__cropModal) window.__cropModal.open(e.target); else { e.target.value=''; toast('Photo editor is still loading — try again', 'inf') } }}
             />
             <div>
-              <div style={{ fontSize: 13, fontWeight: 600 }}>{esc(profile?.name || user?.email)}</div>
-              <div style={{ fontSize: '11.5px', color: 'var(--tx2)', marginTop: 2 }}>{esc(user?.email)}</div>
+              <div className="truncate" style={{ fontSize: 13, fontWeight: 600 }}>{esc(profile?.name || user?.email)}</div>
+              <div className="truncate" style={{ fontSize: '11.5px', color: 'var(--tx2)', marginTop: 2 }}>{esc(user?.email)}</div>
               <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
                 <button onClick={() => document.getElementById('pic_input')?.click()}
                   style={{ background: 'none', border: 'none', color: 'var(--ac)', fontSize: 11, cursor: 'pointer', fontFamily: 'var(--fn)', minHeight: 40, padding: '10px 4px' }}>
@@ -215,7 +215,7 @@ export default function Settings({ profile, onUpdate }) {
         </div>
       </div>
 
-      <h2 style={{ fontSize: 11, fontWeight: 700, color: 'var(--tx3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 10, marginTop: 24 }}>Appearance</h2>
+      <h2 className="section-label">Appearance</h2>
 
       <div className="card m4">
         <div className="ch"><div className="ct">Theme Color</div></div>
@@ -300,7 +300,7 @@ export default function Settings({ profile, onUpdate }) {
         teamChanged={teamChanged}
       />
 
-      <h2 style={{ fontSize: 11, fontWeight: 700, color: 'var(--tx3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 10, marginTop: 24 }}>Working Schedule</h2>
+      <h2 className="section-label">Working Schedule</h2>
       <div className="card m4">
         <div className="ch"><div className="ct">Working Days</div></div>
         <div style={{ padding: 18 }}>
@@ -327,7 +327,7 @@ export default function Settings({ profile, onUpdate }) {
         </div>
       </div>
 
-      <h2 style={{ fontSize: 11, fontWeight: 700, color: 'var(--tx3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 10, marginTop: 24 }}>Account</h2>
+      <h2 className="section-label">Account</h2>
 
       <div className="card m4">
         <div style={{ padding: '4px 18px', display: 'flex', flexDirection: 'column' }}>
@@ -347,7 +347,7 @@ export default function Settings({ profile, onUpdate }) {
         </div>
       </div>
 
-      <h2 style={{ fontSize: 11, fontWeight: 700, color: 'var(--tx3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 10, marginTop: 24 }}>Application</h2>
+      <h2 className="section-label">Application</h2>
 
       <div className="card m4">
         <div style={{ padding: '4px 18px', display: 'flex', flexDirection: 'column' }}>
@@ -396,7 +396,7 @@ export default function Settings({ profile, onUpdate }) {
                     {isDef ? 'Default' : 'Custom'}
                   </div>
                 </div>
-                <span className="tag" style={{ background: tagBg, color: c.color, border: `1px solid ${tagBd}` }}>
+                <span className="tag" style={{ background: tagBg, color: 'var(--tx)', border: `1px solid ${tagBd}` }}>
                   <CatIcon icon={c.icon} size={10} /> {c.name}
                 </span>
                 <div style={{ display: 'flex', gap: 4, marginLeft: 8 }}>
@@ -426,7 +426,7 @@ export default function Settings({ profile, onUpdate }) {
         <span>The <strong style={{ color: 'var(--tx)' }}>Break</strong> category is excluded from focus score calculations.</span>
       </div>
 
-      <h2 style={{ fontSize: 11, fontWeight: 700, color: 'var(--tx3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 10, marginTop: 24 }}>Support</h2>
+      <h2 className="section-label">Support</h2>
 
       <div className="card m4">
         <div style={{ padding: '4px 18px', display: 'flex', flexDirection: 'column' }}>

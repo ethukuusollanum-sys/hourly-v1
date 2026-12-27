@@ -38,10 +38,10 @@ export default function AccSwitcher({ accounts, currentUid, onClose, onLogout, c
       <div className="modal modal-sm" ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Switch Account" onClick={e => e.stopPropagation()}>
         <div className="mh">
           <div>
-            <div className="mt2">Switch Account</div>
+            <h2 className="mt2">Switch Account</h2>
             <div className="ms">Manage your accounts</div>
           </div>
-          <button className="ib" onClick={onClose} style={{ width: 28, height: 28 }} aria-label="Close">
+          <button className="ib" onClick={onClose} aria-label="Close">
             <X size={15} />
           </button>
         </div>

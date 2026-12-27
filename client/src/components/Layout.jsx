@@ -114,7 +114,7 @@ export default function Layout({ children, profile, onProfileUpdate }) {
       <a className="skip-link" href="#main-content">Skip to content</a>
       <aside id="sb" className={sidebarOpen ? 'open' : ''}>
         <div className="logo">
-          <div className="lic"><Timer size={18} color="#000" aria-hidden="true" /></div>
+          <div className="lic"><Timer size={18} color="var(--on-ac)" aria-hidden="true" /></div>
           <div>
             <div className="lnm">Hourly</div>
             <div className="lsb" id="sb_tm">{profile?.settings?.team || 'Team'}</div>
@@ -181,7 +181,7 @@ export default function Layout({ children, profile, onProfileUpdate }) {
               alignItems: 'center', justifyContent: 'center',
               flexShrink: 0,
             }}>
-              <Timer size={16} color="#000" aria-hidden="true" />
+              <Timer size={16} color="var(--on-ac)" aria-hidden="true" />
             </div>
             <div style={{ minWidth: 0, overflow: 'hidden' }}>
               <div style={{
@@ -270,7 +270,7 @@ export default function Layout({ children, profile, onProfileUpdate }) {
                   </span>
                   <span className="bni-lbl">{item.label}</span>
                   {isActive && (
-                    <span style={{ position: 'absolute', inset: -1, borderRadius: 9999, background: 'linear-gradient(90deg,rgba(16,185,129,.1),transparent)', filter: 'blur(2px)', pointerEvents: 'none' }} aria-hidden="true" />
+                    <span style={{ position: 'absolute', inset: -1, borderRadius: 9999, background: 'linear-gradient(90deg,var(--acbg),transparent)', filter: 'blur(2px)', pointerEvents: 'none' }} aria-hidden="true" />
                   )}
                 </button>
               )

@@ -145,7 +145,7 @@ export default function CropModal({ profile, onUpdate }) {
     <div className="ov">
       <div className="modal modal-sm" ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={preview ? 'Preview cropped photo' : 'Crop Photo'} onClick={e => e.stopPropagation()}>
         <div className="mh">
-          <div className="mt2">{preview ? 'Preview' : 'Crop Photo'}</div>
+          <h2 className="mt2">{preview ? 'Preview' : 'Crop Photo'}</h2>
         </div>
 
         {!preview ? (
