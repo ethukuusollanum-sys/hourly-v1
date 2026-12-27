@@ -4,6 +4,7 @@ import { useToast } from '../context/ToastContext'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../config/supabase'
 import { ZoomIn, ZoomOut } from 'lucide-react'
+import useDialogFocus from '../hooks/useDialogFocus'
 
 function createImage(url) {
   return new Promise((resolve, reject) => {
@@ -48,6 +49,7 @@ export default function CropModal({ profile, onUpdate }) {
   const [zoom, setZoom] = useState(1)
   const [cropShape, setCropShape] = useState('round')
   const [preview, setPreview] = useState(null)
+  const modalRef = useDialogFocus(open, () => setOpen(false))
 
   function openModal(input) {
     const f = input.files?.[0]
@@ -128,7 +130,7 @@ export default function CropModal({ profile, onUpdate }) {
 
   return (
     <div className="ov">
-      <div className="modal modal-sm" onClick={e => e.stopPropagation()}>
+      <div className="modal modal-sm" ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={preview ? 'Preview cropped photo' : 'Crop Photo'} onClick={e => e.stopPropagation()}>
         <div className="mh">
           <div className="mt2">{preview ? 'Preview' : 'Crop Photo'}</div>
         </div>
@@ -152,6 +154,7 @@ export default function CropModal({ profile, onUpdate }) {
               <ZoomOut size={14} color="var(--tx3)" />
               <input
                 type="range"
+                aria-label="Zoom"
                 min="1"
                 max="3"
                 step="0.01"
@@ -163,11 +166,15 @@ export default function CropModal({ profile, onUpdate }) {
             </div>
             <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 8 }}>
               <button
+                type="button"
                 className={`btn ${cropShape === 'round' ? 'bp' : 'bs'} bsm`}
+                aria-pressed={cropShape === 'round'}
                 onClick={() => setCropShape('round')}
               >Circle</button>
               <button
+                type="button"
                 className={`btn ${cropShape === 'rect' ? 'bp' : 'bs'} bsm`}
+                aria-pressed={cropShape === 'rect'}
                 onClick={() => setCropShape('rect')}
               >Square</button>
             </div>

@@ -52,12 +52,15 @@ export default function DailyLogs({ profile }) {
       const isSel = dateStr === selectedDate
       const hasLog = datesWithLogs.has(dateStr)
       cells.push(
-        <div
+        <button
+          type="button"
           key={d}
           className={`cal-day${isTod ? ' today' : ''}${isSel ? ' sel' : ''}${hasLog ? ' has-log' : ''}`}
           onClick={() => setSelectedDate(dateStr)}
           aria-label={`${dateStr}${hasLog ? ', has activities' : ''}`}
-        >{d}</div>
+          aria-pressed={isSel}
+          aria-current={isTod ? 'date' : undefined}
+        >{d}</button>
       )
     }
     const remaining = (7 - ((firstDay + daysInMonth) % 7)) % 7
@@ -95,6 +98,7 @@ export default function DailyLogs({ profile }) {
 
   return (
     <>
+      <h1 className="sr-only">Daily Logs</h1>
       <div className="card m4">
         <div className="ch">
           <div className="ct">Calendar</div>

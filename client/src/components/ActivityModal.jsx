@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext'
 import { getToday, getSlotDuration, getSuggestedWorkStart, hasOverlapWithBreaks, parseSlot, timeToMin, minToString } from '../lib/helpers'
 import { X, ChevronDown } from 'lucide-react'
 import CatIcon from './CatIcon'
+import useDialogFocus from '../hooks/useDialogFocus'
 
 export default function ActivityModal({ profile }) {
   const { user } = useAuth()
@@ -26,7 +27,7 @@ export default function ActivityModal({ profile }) {
   const [isDirty, setIsDirty] = useState(false)
   const isDirtyRef = useRef(false)
   const confirmingRef = useRef(false)
-  const modalRef = useRef(null)
+  const modalRef = useDialogFocus(open)
 
   const categories = profile?.categories || []
   const breakConfigs = profile?.settings?.breakSlots || []
@@ -301,7 +302,7 @@ export default function ActivityModal({ profile }) {
 
   return (
     <div className="ov">
-      <div className="modal" ref={modalRef} tabIndex={-1} onClick={e => e.stopPropagation()}>
+      <div className="modal" ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={editId ? 'Edit Task' : 'Log Task'} onClick={e => e.stopPropagation()}>
         <div className="mh">
           <div>
             <div className="mt2">{editId ? 'Edit Task' : 'Log Task'}</div>
@@ -319,7 +320,7 @@ export default function ActivityModal({ profile }) {
             )}
           </div>
           <div className="fd">
-            <label>What did you work on?</label>
+            <label htmlFor="am-name">What did you work on?</label>
             {!editId && recentTasks.length > 0 && (
               <div className="cg" style={{ gap: 6, marginBottom: 2 }}>
                 {recentTasks.map(t => (
@@ -336,6 +337,7 @@ export default function ActivityModal({ profile }) {
               </div>
             )}
             <input
+              id="am-name"
               type="text"
               placeholder="Code review, Bug fix, Client call…"
               maxLength={80}
@@ -346,8 +348,8 @@ export default function ActivityModal({ profile }) {
             />
           </div>
           <div className="fd">
-            <label>Category</label>
-            <div className="cg" style={{ gap: 4 }}>
+            <label id="am-category-label">Category</label>
+            <div className="cg" style={{ gap: 4 }} role="group" aria-labelledby="am-category-label">
               {categories.map(cat => (
                 <button
                   key={cat.id}
@@ -361,7 +363,7 @@ export default function ActivityModal({ profile }) {
             </div>
           </div>
           <div className="fd">
-            <label>Duration</label>
+            <label htmlFor="am-duration">Duration</label>
             <div className="cg" style={{ gap: 6 }}>
               {durationPresets.map(m => (
                 <button
@@ -385,9 +387,9 @@ export default function ActivityModal({ profile }) {
                 </button>
               )}
               <input
+                id="am-duration"
                 type="text"
                 inputMode="numeric"
-                aria-label="Duration in minutes"
                 value={duration}
                 onChange={e => { setDuration(e.target.value); setIsDirty(true) }}
                 onBlur={() => validateOnBlur('duration')}
@@ -414,9 +416,10 @@ export default function ActivityModal({ profile }) {
             <>
               <div className="tc2">
                 <div className="fd">
-                  <label>Start Time</label>
+                  <label htmlFor="am-start">Start Time</label>
                   <div className="iw">
                     <input
+                      id="am-start"
                       type="text"
                       placeholder="HH:MM"
                       value={workStart}
@@ -433,9 +436,10 @@ export default function ActivityModal({ profile }) {
                   {!blurErrors.workStart && workStart && !timeFormatValid && <div className="errmsg" role="alert">Use HH:MM format (e.g. 09:30)</div>}
                 </div>
                 <div className="fd">
-                  <label>End Time</label>
+                  <label htmlFor="am-end">End Time</label>
                   <div className="iw">
                     <input
+                      id="am-end"
                       type="text"
                       placeholder="--:--"
                       value={workStart && durNum > 0 ? minToString(workStartMin + durNum) : '–'}
@@ -447,8 +451,9 @@ export default function ActivityModal({ profile }) {
                 </div>
               </div>
               <div className="fd">
-                <label>Notes <span style={{ color: 'var(--tx3)' }}>(optional)</span></label>
+                <label htmlFor="am-notes">Notes <span style={{ color: 'var(--tx3)' }}>(optional)</span></label>
                 <textarea
+                  id="am-notes"
                   value={notes}
                   onChange={e => { setNotes(e.target.value); setIsDirty(true) }}
                   onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canSave) save() }}

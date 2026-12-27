@@ -1,10 +1,12 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
+import useDialogFocus from '../hooks/useDialogFocus'
 
 export default function ConfirmModal() {
   const [state, setState] = useState({ isOpen: false, message: '', title: 'Confirm', confirmLabel: 'Delete', type: 'danger', cancelLabel: 'Cancel' })
   const resolveRef = useRef(null)
   const cancelBtnRef = useRef(null)
+  const modalRef = useDialogFocus(state.isOpen)
 
   const confirm = useCallback((message, title = 'Confirm', confirmLabel = 'Delete', type = 'danger', cancelLabel = 'Cancel') => {
     return new Promise((resolve) => {
@@ -48,8 +50,8 @@ export default function ConfirmModal() {
   if (!state.isOpen) return null
 
   return (
-    <div className="ov" onClick={handleCancel} role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-      <div className="modal modal-sm" onClick={e => e.stopPropagation()} style={{ animation: 'su .25s ease' }}>
+    <div className="ov" onClick={handleCancel}>
+      <div className="modal modal-sm" ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="confirm-title" onClick={e => e.stopPropagation()} style={{ animation: 'su .25s ease' }}>
         <div className="mh" style={{ border: 'none', paddingBottom: 0 }}>
           <div id="confirm-title" className="mt2" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{ width: 32, height: 32, borderRadius: 10, background: state.type === 'danger' ? 'rgba(244,63,94,.12)' : 'rgba(249,115,22,.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -63,7 +65,7 @@ export default function ConfirmModal() {
           <p style={{ fontSize: 13.5, color: 'var(--tx2)', lineHeight: 1.6 }}>{state.message}</p>
         </div>
         <div className="mf" style={{ gap: 8 }}>
-          <button className="btn bs bsm" ref={cancelBtnRef} onClick={handleCancel}>{state.cancelLabel}</button>
+          <button className="btn bs bsm" ref={cancelBtnRef} data-dialog-initial onClick={handleCancel}>{state.cancelLabel}</button>
           <button className={`btn ${state.type === 'danger' ? 'bdr' : 'bp'} bsm`} onClick={handleConfirm}>{state.confirmLabel}</button>
         </div>
       </div>

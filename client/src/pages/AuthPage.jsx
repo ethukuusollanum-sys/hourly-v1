@@ -124,24 +124,24 @@ export default function AuthPage() {
                 <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4 }}>Welcome back</h2>
                 <p style={{ fontSize: '12.5px', color: 'var(--tx2)', marginBottom: 20 }}>Sign in to your workspace.</p>
                 <div className="fd m3">
-                  <label>Email Address</label>
+                  <label htmlFor="login-email">Email Address</label>
                   <div className="iw hic">
                     <span className="iic"><Mail size={15} color="var(--tx3)" aria-hidden="true" /></span>
-                    <input type="email" placeholder="you@company.com" autoComplete="email"
+                    <input id="login-email" type="email" placeholder="you@company.com" autoComplete="email"
                       value={email} onChange={e => setEmail(e.target.value)}
                       onKeyDown={e => { if (e.key === 'Enter') doLogin() }} />
                   </div>
                 </div>
                 <div className="fd m3">
-                  <label>Password</label>
+                  <label htmlFor="login-password">Password</label>
                   <div className="iw hic hicr">
                     <span className="iic"><Lock size={15} color="var(--tx3)" aria-hidden="true" /></span>
-                    <input type={showPw ? 'text' : 'password'} placeholder="••••••••" autoComplete="current-password"
+                    <input id="login-password" type={showPw ? 'text' : 'password'} placeholder="••••••••" autoComplete="current-password"
                       value={password} onChange={e => setPassword(e.target.value)}
                       onKeyDown={e => { if (e.key === 'Enter') doLogin() }} />
-                    <span className="iic-r" onClick={() => setShowPw(!showPw)} aria-label={showPw ? 'Hide password' : 'Show password'}>
-                      {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
-                    </span>
+                    <button type="button" className="iic-r" onClick={() => setShowPw(!showPw)} aria-label={showPw ? 'Hide password' : 'Show password'} aria-pressed={showPw}>
+                      {showPw ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                    </button>
                   </div>
                 </div>
                 {error && <div className="errmsg m3" role="alert">{error}</div>}
@@ -155,11 +155,11 @@ export default function AuthPage() {
                 </button>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 14 }}>
                   <button onClick={() => { setPanel('signup'); setError('') }}
-                    style={{ background: 'none', border: 'none', color: 'var(--ac)', fontSize: '12.5px', cursor: 'pointer', fontFamily: 'var(--fn)' }}>
+                    style={{ background: 'none', border: 'none', color: 'var(--ac)', fontSize: '12.5px', cursor: 'pointer', fontFamily: 'var(--fn)', minHeight: 40, padding: '10px 4px' }}>
                     Create account
                   </button>
                   <button onClick={() => { setPanel('forgot'); setError('') }}
-                    style={{ background: 'none', border: 'none', color: 'var(--tx2)', fontSize: '12.5px', cursor: 'pointer', fontFamily: 'var(--fn)' }}>
+                    style={{ background: 'none', border: 'none', color: 'var(--tx2)', fontSize: '12.5px', cursor: 'pointer', fontFamily: 'var(--fn)', minHeight: 40, padding: '10px 4px' }}>
                     Forgot password?
                   </button>
                 </div>
@@ -174,30 +174,30 @@ export default function AuthPage() {
                   A verification email will be sent to confirm.
                 </p>
                 <div className="fd m3">
-                  <label>Full Name</label>
+                  <label htmlFor="signup-name">Full Name</label>
                   <div className="iw hic">
                     <span className="iic"><User size={15} color="var(--tx3)" aria-hidden="true" /></span>
-                    <input type="text" placeholder="Jane Doe" autoComplete="name"
+                    <input id="signup-name" type="text" placeholder="Jane Doe" autoComplete="name"
                       value={name} onChange={e => setName(e.target.value)} />
                   </div>
                 </div>
                 <div className="fd m3">
-                  <label>Email Address</label>
+                  <label htmlFor="signup-email">Email Address</label>
                   <div className="iw hic">
                     <span className="iic"><Mail size={15} color="var(--tx3)" aria-hidden="true" /></span>
-                    <input type="email" placeholder="you@company.com"
+                    <input id="signup-email" type="email" placeholder="you@company.com" autoComplete="email"
                       value={email} onChange={e => setEmail(e.target.value)} />
                   </div>
                 </div>
                 <div className="fd m3">
-                  <label>Password</label>
+                  <label htmlFor="signup-password">Password</label>
                   <div className="iw hic hicr">
                     <span className="iic"><Lock size={15} color="var(--tx3)" aria-hidden="true" /></span>
-                    <input type={showPw ? 'text' : 'password'} placeholder="Min 6 characters" minLength={6}
+                    <input id="signup-password" type={showPw ? 'text' : 'password'} placeholder="Min 6 characters" minLength={6} autoComplete="new-password"
                       value={password} onChange={e => setPassword(e.target.value)} />
-                    <span className="iic-r" onClick={() => setShowPw(!showPw)} aria-label={showPw ? 'Hide password' : 'Show password'}>
-                      {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
-                    </span>
+                    <button type="button" className="iic-r" onClick={() => setShowPw(!showPw)} aria-label={showPw ? 'Hide password' : 'Show password'} aria-pressed={showPw}>
+                      {showPw ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                    </button>
                   </div>
                 </div>
                 {error && <div className="errmsg m3" role="alert">{error}</div>}
@@ -206,7 +206,7 @@ export default function AuthPage() {
                 </button>
                 <div style={{ textAlign: 'center', marginTop: 14 }}>
                   <button onClick={() => { setPanel('login'); setError('') }}
-                    style={{ background: 'none', border: 'none', color: 'var(--ac)', fontSize: '12.5px', cursor: 'pointer', fontFamily: 'var(--fn)' }}>
+                    style={{ background: 'none', border: 'none', color: 'var(--ac)', fontSize: '12.5px', cursor: 'pointer', fontFamily: 'var(--fn)', minHeight: 40, padding: '10px 4px' }}>
                     Already have an account? Sign in
                   </button>
                 </div>
@@ -248,10 +248,10 @@ export default function AuthPage() {
                   Enter your email — we'll send a reset link.
                 </p>
                 <div className="fd m3">
-                  <label>Email Address</label>
+                  <label htmlFor="forgot-email">Email Address</label>
                   <div className="iw hic">
                     <span className="iic"><Mail size={15} color="var(--tx3)" aria-hidden="true" /></span>
-                    <input type="email" placeholder="you@company.com"
+                    <input id="forgot-email" type="email" placeholder="you@company.com" autoComplete="email"
                       value={email} onChange={e => setEmail(e.target.value)}
                       onKeyDown={e => { if (e.key === 'Enter') sendPasswordReset() }} />
                   </div>
@@ -262,7 +262,7 @@ export default function AuthPage() {
                 </button>
                 <div style={{ textAlign: 'center', marginTop: 14 }}>
                   <button onClick={() => { setPanel('login'); setError('') }}
-                    style={{ background: 'none', border: 'none', color: 'var(--tx2)', fontSize: '12.5px', cursor: 'pointer', fontFamily: 'var(--fn)' }}>
+                    style={{ background: 'none', border: 'none', color: 'var(--tx2)', fontSize: '12.5px', cursor: 'pointer', fontFamily: 'var(--fn)', minHeight: 40, padding: '10px 4px' }}>
                     <ArrowLeft size={12} style={{ verticalAlign: 'middle', marginRight: 3 }} /> Back to sign in
                   </button>
                 </div>
@@ -290,7 +290,7 @@ export default function AuthPage() {
                 </div>
                 <div style={{ marginTop: 14 }}>
                   <button onClick={() => { setPanel('login'); setError('') }}
-                    style={{ background: 'none', border: 'none', color: 'var(--tx2)', fontSize: '12.5px', cursor: 'pointer', fontFamily: 'var(--fn)' }}>
+                    style={{ background: 'none', border: 'none', color: 'var(--tx2)', fontSize: '12.5px', cursor: 'pointer', fontFamily: 'var(--fn)', minHeight: 40, padding: '10px 4px' }}>
                     <ArrowLeft size={12} style={{ verticalAlign: 'middle', marginRight: 3 }} /> Back to sign in
                   </button>
                 </div>

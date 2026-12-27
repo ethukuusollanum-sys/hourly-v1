@@ -1,5 +1,5 @@
-const CACHE = 'hourly-tracker-v4';
-const ASSETS = ['/', '/index.html', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'hourly-tracker-v5';
+const ASSETS = ['/', '/index.html', '/manifest.json']; // icons excluded: 1.5MB each, cached on first use instead
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS).catch(()=>{})));
