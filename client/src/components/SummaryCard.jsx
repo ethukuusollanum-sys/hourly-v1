@@ -145,7 +145,10 @@ export default function SummaryCard({ profile, weekRange }) {
         </div>
         <div style={{ position: 'relative' }}>
           <button
+            type="button"
             className="btn bs bsm"
+            aria-haspopup="true"
+            aria-expanded={showDropdown}
             onClick={() => setShowDropdown(!showDropdown)}
             style={{ gap: 4, fontSize: 11.5 }}
           >
@@ -161,7 +164,9 @@ export default function SummaryCard({ profile, weekRange }) {
             }}>
               {PERIODS.map(p => (
                 <button
+                  type="button"
                   key={p.key}
+                  aria-pressed={period === p.key}
                   className="btn bfw"
                   style={{
                     width: '100%', justifyContent: 'flex-start',
@@ -188,10 +193,10 @@ export default function SummaryCard({ profile, weekRange }) {
           <div style={{ display: 'flex', gap: 6 }}>
             {result && (
               <>
-                <button className="btn bs bsm" onClick={handleCopy} title="Copy summary">
+                <button type="button" className="btn bs bsm" onClick={handleCopy} title="Copy summary" aria-label="Copy summary">
                   <Copy size={13} />
                 </button>
-                <button className="btn bs bsm" onClick={handleShare} title="Share summary">
+                <button type="button" className="btn bs bsm" onClick={handleShare} title="Share summary" aria-label="Share summary">
                   <Share2 size={13} />
                 </button>
               </>

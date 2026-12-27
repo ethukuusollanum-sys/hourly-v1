@@ -138,23 +138,27 @@ export default function Settings({ profile, onUpdate }) {
 
   return (
     <div style={{ maxWidth: 500, margin: '0 auto' }}>
+      <h1 className="sr-only">Profile &amp; Settings</h1>
       <h2 style={{ fontSize: 11, fontWeight: 700, color: 'var(--tx3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 10 }}>Profile</h2>
       <div className="card m4">
         <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
             <div style={{ position: 'relative', display: 'inline-flex' }}>
-              <div
+              <button
+                type="button"
                 className="av av3"
-                style={{ cursor: 'pointer' }}
+                style={{ cursor: 'pointer', border: 'none', padding: 0, fontFamily: 'var(--fn)' }}
                 onClick={() => document.getElementById('pic_input')?.click()}
+                aria-label="Change profile photo"
               >
-                {profile?.photo_url ? <img src={profile.photo_url} alt={`${profile.name}'s profile photo`} /> : init}
-              </div>
-              <div className="pic-badge" onClick={() => document.getElementById('pic_input')?.click()}>
-                <Camera size={12} color="#000" />
-              </div>
+                {profile?.photo_url ? <img src={profile.photo_url} alt="" /> : init}
+              </button>
+              <button type="button" className="pic-badge" aria-label="Change profile photo"
+                onClick={() => document.getElementById('pic_input')?.click()}>
+                <Camera size={12} color="#000" aria-hidden="true" />
+              </button>
             </div>
-            <input
+            <input aria-label="Upload profile photo"
               type="file" id="pic_input" accept="image/*" style={{ display: 'none' }}
               onChange={e => { if (window.__cropModal) window.__cropModal.open(e.target) }}
             />
@@ -163,14 +167,14 @@ export default function Settings({ profile, onUpdate }) {
               <div style={{ fontSize: '11.5px', color: 'var(--tx2)', marginTop: 2 }}>{esc(user?.email)}</div>
               <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
                 <button onClick={() => document.getElementById('pic_input')?.click()}
-                  style={{ background: 'none', border: 'none', color: 'var(--ac)', fontSize: 11, cursor: 'pointer', fontFamily: 'var(--fn)' }}>
+                  style={{ background: 'none', border: 'none', color: 'var(--ac)', fontSize: 11, cursor: 'pointer', fontFamily: 'var(--fn)', minHeight: 40, padding: '10px 4px' }}>
                   {profile?.photo_url ? 'Replace photo' : 'Add photo'}
                 </button>
                 {profile?.photo_url && (
                   <button onClick={async () => {
                     await onUpdate({ photo_url: '' })
                     toast('Profile photo removed.', 'inf')
-                  }} style={{ background: 'none', border: 'none', color: 'var(--red)', fontSize: 11, cursor: 'pointer', fontFamily: 'var(--fn)' }}>
+                  }} style={{ background: 'none', border: 'none', color: 'var(--red)', fontSize: 11, cursor: 'pointer', fontFamily: 'var(--fn)', minHeight: 40, padding: '10px 4px' }}>
                     Remove
                   </button>
                 )}
@@ -178,16 +182,16 @@ export default function Settings({ profile, onUpdate }) {
             </div>
           </div>
           <div className="fd">
-            <label>Display Name</label>
-            <input type="text" value={name} onChange={e => { setName(e.target.value); markDirty() }} />
+            <label htmlFor="set-name">Display Name</label>
+            <input id="set-name" type="text" autoComplete="name" value={name} onChange={e => { setName(e.target.value); markDirty() }} />
           </div>
           <div className="fd">
-            <label>Role</label>
-            <input type="text" value={role} onChange={e => { setRole(e.target.value); markDirty() }} />
+            <label htmlFor="set-role">Role</label>
+            <input id="set-role" type="text" value={role} onChange={e => { setRole(e.target.value); markDirty() }} />
           </div>
           <div className="fd">
-            <label>Email (read-only)</label>
-            <input type="email" value={user?.email || ''} disabled style={{ opacity: 0.55 }} />
+            <label htmlFor="set-email">Email (read-only)</label>
+            <input id="set-email" type="email" value={user?.email || ''} disabled style={{ opacity: 0.55 }} />
           </div>
         </div>
       </div>
@@ -199,11 +203,14 @@ export default function Settings({ profile, onUpdate }) {
         <div style={{ padding: 18 }}>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             {THEMES.map((t, i) => (
-              <div
+              <button
+                type="button"
                 key={t.name}
                 className={`theme-opt${i === selectedTheme ? ' on' : ''}`}
                 style={{ background: t.ac }}
                 title={t.name}
+                aria-label={`Theme: ${t.name}`}
+                aria-pressed={i === selectedTheme}
                 onClick={() => previewTheme(i)}
               />
             ))}
@@ -222,7 +229,7 @@ export default function Settings({ profile, onUpdate }) {
               {uiMode === 'dark' ? <Moon size={16} /> : <Sun size={16} />}
               <span style={{ fontSize: 13, fontWeight: 600 }}>{uiMode === 'dark' ? 'Dark Mode' : 'Light Mode'}</span>
             </div>
-            <button className={`tog${uiMode === 'light' ? ' on' : ''}`} onClick={toggleMode} aria-label={`Switch to ${uiMode === 'dark' ? 'light' : 'dark'} mode`} />
+            <button type="button" role="switch" aria-checked={uiMode === 'light'} className={`tog${uiMode === 'light' ? ' on' : ''}`} onClick={toggleMode} aria-label="Light mode" />
           </div>
         </div>
       </div>
@@ -231,24 +238,24 @@ export default function Settings({ profile, onUpdate }) {
         <div className="ch"><div className="ct">Working Hours</div></div>
         <div style={{ padding: 18 }}>
           <div className="tc2">
-            <div className="fd"><label>Start</label>
-              <TimePicker value={workStart} onChange={v => { setWorkStart(v); markDirty() }} style={{ width: '100%' }} />
+            <div className="fd"><label htmlFor="set-work-start">Start</label>
+              <TimePicker id="set-work-start" value={workStart} onChange={v => { setWorkStart(v); markDirty() }} style={{ width: '100%' }} />
             </div>
-            <div className="fd"><label>End</label>
-              <TimePicker value={workEnd} onChange={v => { setWorkEnd(v); markDirty() }} style={{ width: '100%' }} />
+            <div className="fd"><label htmlFor="set-work-end">End</label>
+              <TimePicker id="set-work-end" value={workEnd} onChange={v => { setWorkEnd(v); markDirty() }} style={{ width: '100%' }} />
             </div>
           </div>
           <div style={{ marginTop: 12 }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--tx2)', marginBottom: 8 }}>Break Slots <span style={{ color: 'var(--tx3)', fontWeight: 400, fontSize: 11 }}>(optional)</span></div>
             {breakSlots.map((bs, i) => (
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                <TimePicker value={bs.start} onChange={v => {
+                <TimePicker ariaLabel={`Break ${i + 1} start`} value={bs.start} onChange={v => {
                   const next = [...breakSlots]
                   next[i] = { ...next[i], start: v }
                   setBreakSlots(next); markDirty()
                 }} style={{ flex: 1 }} />
                 <span style={{ color: 'var(--tx3)', fontSize: 11 }}>&rarr;</span>
-                <TimePicker value={bs.end} onChange={v => {
+                <TimePicker ariaLabel={`Break ${i + 1} end`} value={bs.end} onChange={v => {
                   const next = [...breakSlots]
                   next[i] = { ...next[i], end: v }
                   setBreakSlots(next); markDirty()
@@ -268,8 +275,8 @@ export default function Settings({ profile, onUpdate }) {
       <div className="card m4">
         <div className="ch"><div className="ct">Team</div></div>
         <div style={{ padding: 18 }}>
-          <div className="fd"><label>Team / Workspace Name</label>
-            <input type="text" value={team} onChange={e => { setTeam(e.target.value); markDirty() }} />
+          <div className="fd"><label htmlFor="set-team">Team / Workspace Name</label>
+            <input id="set-team" type="text" value={team} onChange={e => { setTeam(e.target.value); markDirty() }} />
           </div>
           <div style={{ fontSize: '11.5px', color: 'var(--tx3)', marginTop: 7 }}>
             Same team name = shared Team View.
@@ -289,8 +296,11 @@ export default function Settings({ profile, onUpdate }) {
           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
             {[0, 1, 2, 3, 4, 5, 6].map(i => (
               <button
+                type="button"
                 key={i}
                 className={`chip${workingDays.includes(i) ? ' on' : ''}`}
+                aria-pressed={workingDays.includes(i)}
+                aria-label={`${DAYS[i]}${workingDays.includes(i) ? ' (working day)' : ''}`}
                 onClick={() => toggleDay(i)}
                 style={{ flex: 1, minWidth: 40, textAlign: 'center', padding: '6px 8px', fontSize: 11 }}
               >
@@ -310,19 +320,19 @@ export default function Settings({ profile, onUpdate }) {
 
       <div className="card m4">
         <div style={{ padding: '4px 18px', display: 'flex', flexDirection: 'column' }}>
-          <div className="cat-row" style={{ cursor: 'pointer' }} onClick={() => { if (window.__openAccSwitcher) window.__openAccSwitcher() }}>
+          <button type="button" className="cat-row" style={{ cursor: 'pointer', width: '100%', background: 'none', border: 'none', borderBottom: '1px solid var(--bd)', fontFamily: 'var(--fn)', textAlign: 'left', minHeight: 48 }} onClick={() => { if (window.__openAccSwitcher) window.__openAccSwitcher() }}>
             <div style={{ width: 12, height: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tx2)' }}>
               <SwitchCamera size={14} />
             </div>
             <div style={{ flex: 1, fontSize: 13, fontWeight: 500, color: 'var(--tx)' }}>Switch User</div>
-            <ExternalLink size={12} color="var(--tx3)" />
-          </div>
-          <div className="cat-row" style={{ cursor: 'pointer' }} onClick={doLogout}>
+            <ExternalLink size={12} color="var(--tx3)" aria-hidden="true" />
+          </button>
+          <button type="button" className="cat-row" style={{ cursor: 'pointer', width: '100%', background: 'none', border: 'none', fontFamily: 'var(--fn)', textAlign: 'left', minHeight: 48 }} onClick={doLogout}>
             <div style={{ width: 12, height: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--red)' }}>
               <LogOut size={14} />
             </div>
             <div style={{ flex: 1, fontSize: 13, fontWeight: 500, color: 'var(--red)' }}>Sign Out</div>
-          </div>
+          </button>
         </div>
       </div>
 
@@ -330,17 +340,17 @@ export default function Settings({ profile, onUpdate }) {
 
       <div className="card m4">
         <div style={{ padding: '4px 18px', display: 'flex', flexDirection: 'column' }}>
-          <div className="cat-row" style={{ cursor: 'pointer' }} onClick={() => { if (window.__openExport) window.__openExport() }}>
+          <button type="button" className="cat-row" style={{ cursor: 'pointer', width: '100%', background: 'none', border: 'none', borderBottom: '1px solid var(--bd)', fontFamily: 'var(--fn)', textAlign: 'left', minHeight: 48 }} onClick={() => { if (window.__openExport) window.__openExport() }}>
             <div style={{ width: 12, height: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tx2)' }}>
               <Download size={14} />
             </div>
             <div style={{ flex: 1, fontSize: 13, fontWeight: 500, color: 'var(--tx)' }}>Export Data</div>
-            <ExternalLink size={12} color="var(--tx3)" />
-          </div>
+            <ExternalLink size={12} color="var(--tx3)" aria-hidden="true" />
+          </button>
           <div style={{ padding: 0, border: 'none' }}>
             <div className="ch" style={{ borderBottom: 'none', padding: '12px 0' }}>
               <div className="ct" style={{ fontSize: 13, fontWeight: 500, color: 'var(--tx)' }}>Notifications</div>
-              <button className={`tog${notif ? ' on' : ''}`} onClick={() => {
+              <button type="button" role="switch" aria-checked={notif} className={`tog${notif ? ' on' : ''}`} onClick={() => {
                 const newVal = !notif
                 setNotif(newVal)
                 markDirty()
@@ -348,7 +358,7 @@ export default function Settings({ profile, onUpdate }) {
                 if (typeof Notification === 'undefined') return
                 if (Notification.permission === 'default') Notification.requestPermission()
                 else if (Notification.permission === 'denied') toast('Notifications blocked. Enable in browser settings.', 'er')
-              }} aria-label={`Notifications ${notif ? 'on' : 'off'}`} />
+              }} aria-label="Notifications" />
             </div>
           </div>
         </div>
@@ -379,11 +389,11 @@ export default function Settings({ profile, onUpdate }) {
                   <CatIcon icon={c.icon} size={10} /> {c.name}
                 </span>
                 <div style={{ display: 'flex', gap: 4, marginLeft: 8 }}>
-                  <button className="ib" onClick={() => { if (window.__categoryModal) window.__categoryModal.open(c.id) }}>
+                  <button type="button" className="ib" aria-label={`Edit category ${c.name}`} onClick={() => { if (window.__categoryModal) window.__categoryModal.open(c.id) }}>
                     <Pencil size={12} />
                   </button>
                   {!isDef && (
-                    <button className="ib del" onClick={async () => {
+                    <button type="button" className="ib del" aria-label={`Delete category ${c.name}`} onClick={async () => {
                       const confirmed = await window.__confirm(`Delete "${c.name}"?`, 'Delete Category')
                       if (!confirmed) return
                       const updated = (profile?.categories || []).filter(cat => cat.id !== c.id)

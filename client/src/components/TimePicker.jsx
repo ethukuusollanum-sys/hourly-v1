@@ -26,7 +26,7 @@ function to12(v) {
   return `${String(h).padStart(2, '0')}:${min} ${ampm}`
 }
 
-export default function TimePicker({ value, onChange, placeholder, style }) {
+export default function TimePicker({ value, onChange, placeholder, style, id, ariaLabel }) {
   const inputRef = useRef(null)
   const fpRef = useRef(null)
 
@@ -56,6 +56,8 @@ export default function TimePicker({ value, onChange, placeholder, style }) {
 
   return (
     <input
+      id={id}
+      aria-label={ariaLabel}
       ref={inputRef}
       type="text"
       className="time-picker"

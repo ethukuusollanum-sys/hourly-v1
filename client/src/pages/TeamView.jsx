@@ -143,9 +143,9 @@ export default function TeamView({ profile }) {
     <>
       <div className="sh2 m5">
         <div>
-          <h2 className="st" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <h1 className="st" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Users size={18} aria-hidden="true" /> {esc(tn)}
-          </h2>
+          </h1>
           <div className="ss">Today · {mates.length + 1} members</div>
         </div>
       </div>

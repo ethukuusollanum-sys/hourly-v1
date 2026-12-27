@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import { supabase } from './config/supabase'
@@ -7,10 +7,11 @@ import { DEFAULT_CATEGORIES, applyTheme } from './lib/helpers'
 import AuthPage from './pages/AuthPage'
 import OnboardingPage from './pages/OnboardingPage'
 import Dashboard from './pages/Dashboard'
-import DailyLogs from './pages/DailyLogs'
-import TeamView from './pages/TeamView'
-import WeeklyReport from './pages/WeeklyReport'
-import Settings from './pages/Settings'
+// Secondary pages load on demand; Dashboard (landing) stays eager.
+const DailyLogs = lazy(() => import('./pages/DailyLogs'))
+const TeamView = lazy(() => import('./pages/TeamView'))
+const WeeklyReport = lazy(() => import('./pages/WeeklyReport'))
+const Settings = lazy(() => import('./pages/Settings'))
 import Layout from './components/Layout'
 import LoadingScreen from './components/LoadingScreen'
 import SplashScreen from './components/SplashScreen'
@@ -100,8 +101,8 @@ export default function App() {
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24 }}>
         <h1 style={{ fontSize: 18 }}>Set a new password</h1>
         <div className="fd" style={{ width: '100%', maxWidth: 320 }}>
-          <label>New password</label>
-          <input type="password" autoComplete="new-password" placeholder="Min 6 characters"
+          <label htmlFor="recovery-password">New password</label>
+          <input id="recovery-password" type="password" autoComplete="new-password" placeholder="Min 6 characters"
             value={newPassword} onChange={e => setNewPassword(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') saveNewPassword() }} />
         </div>
@@ -147,6 +148,7 @@ export default function App() {
   return (
     <ActivitiesProvider profile={profile}>
       <Layout profile={profile} onProfileUpdate={updateProfile}>
+        <Suspense fallback={<LoadingScreen />}>
         <Routes>
           <Route path="/" element={<Dashboard profile={profile} />} />
           <Route path="/daily" element={<DailyLogs profile={profile} />} />
@@ -155,6 +157,7 @@ export default function App() {
           <Route path="/settings" element={<Settings profile={profile} onUpdate={updateProfile} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </Layout>
     </ActivitiesProvider>
   )

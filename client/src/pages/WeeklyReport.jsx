@@ -153,12 +153,14 @@ export default function WeeklyReport({ profile }) {
 
   return (
     <div>
+      <h1 className="sr-only">Weekly Report</h1>
       <div className="card m4" style={{ position: 'sticky', top: 60, zIndex: 'var(--z-sticky)', background: 'var(--sf)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px' }}>
           <button className="ib" onClick={() => goWeek(weekOffset - 1)} aria-label="Previous week">
             <ChevronLeft size={16} />
           </button>
-          <div style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => {
+          <button type="button" aria-label={`Week: ${weekLabel}. Choose a different week`}
+            style={{ textAlign: 'center', cursor: 'pointer', background: 'none', border: 'none', fontFamily: 'var(--fn)', minHeight: 40, padding: '4px 12px' }} onClick={() => {
             const picker = document.createElement('input')
             picker.type = 'date'
             picker.style.display = 'none'
@@ -181,7 +183,7 @@ export default function WeeklyReport({ profile }) {
             <div style={{ fontSize: 10, color: 'var(--tx3)', fontFamily: 'var(--mo)', marginTop: 1 }}>
               {isCurrentWeek ? 'This Week' : `${Math.abs(weekOffset)} week${Math.abs(weekOffset) > 1 ? 's' : ''} ${weekOffset < 0 ? 'ago' : 'ahead'}`}
             </div>
-          </div>
+          </button>
           <button className="ib" onClick={() => goWeek(weekOffset + 1)} aria-label="Next week">
             <ChevronRight size={16} />
           </button>

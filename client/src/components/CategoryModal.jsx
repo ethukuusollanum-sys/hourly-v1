@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import useDialogFocus from '../hooks/useDialogFocus'
 import { useToast } from '../context/ToastContext'
 import { hexToRgba } from '../lib/helpers'
 import { X, Star, Briefcase, Coffee, Video, BookOpen, Code, Pen, MessageSquare, Users, Phone, Headphones, Zap, Target, Clock, Calendar, Dumbbell, Home, Globe, Mail, ShoppingCart, Camera, Music, MapPin, Activity, Sun, Moon, Cloud, Heart, Smile, CheckCircle, AlertCircle, HelpCircle, Info, Settings, User, Search, Bell, Bookmark, Flag, Gift, Layers, Tag, TrendingUp, TrendingDown, BarChart3, PieChart, Brain } from 'lucide-react'
@@ -62,6 +63,7 @@ export default function CategoryModal({ profile, onUpdate }) {
   const [color, setColor] = useState('#3b82f6')
 
   const categories = profile?.categories || []
+  const modalRef = useDialogFocus(open, () => setOpen(false))
 
   useEffect(() => {
     if (!categories.length) return
@@ -119,7 +121,7 @@ export default function CategoryModal({ profile, onUpdate }) {
 
   return (
     <div className="ov" onClick={() => setOpen(false)}>
-      <div className="modal" onClick={e => e.stopPropagation()}>
+      <div className="modal" ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={editId ? 'Edit Category' : 'Add Category'} onClick={e => e.stopPropagation()}>
         <div className="mh">
           <div>
             <div className="mt2">{editId ? 'Edit Category' : 'Add Category'}</div>
@@ -131,7 +133,7 @@ export default function CategoryModal({ profile, onUpdate }) {
         </div>
         <div className="mb2">
           <div className="fd">
-            <label>Category Name</label>
+            <label htmlFor="cm_nm">Category Name</label>
             <input
               id="cm_nm"
               type="text"
@@ -142,17 +144,20 @@ export default function CategoryModal({ profile, onUpdate }) {
             />
           </div>
           <div className="fd">
-            <label>Icon</label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxHeight: 160, overflowY: 'auto' }}>
+            <label id="cm-icon-label">Icon</label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxHeight: 160, overflowY: 'auto' }} role="group" aria-labelledby="cm-icon-label">
               {ICON_OPTIONS.map(opt => {
                 const IconComp = opt.icon
                 return (
                   <button
+                    type="button"
                     key={opt.name}
                     onClick={() => setIcon(opt.name)}
                     className={`chip${icon === opt.name ? ' on' : ''}`}
-                    style={{ padding: '5px 8px', fontSize: 11 }}
+                    style={{ padding: '5px 8px', fontSize: 11, minWidth: 40 }}
                     title={opt.name}
+                    aria-label={`Icon: ${opt.name}`}
+                    aria-pressed={icon === opt.name}
                   >
                     <IconComp size={14} />
                   </button>
@@ -161,14 +166,17 @@ export default function CategoryModal({ profile, onUpdate }) {
             </div>
           </div>
           <div className="fd">
-            <label>Color</label>
-            <div className="color-opts">
+            <label id="cm-color-label">Color</label>
+            <div className="color-opts" role="group" aria-labelledby="cm-color-label">
               {COLORS.map(c => (
-                <div
+                <button
+                  type="button"
                   key={c}
                   className={`color-opt${color === c ? ' on' : ''}`}
                   style={{ background: c }}
                   onClick={() => setColor(c)}
+                  aria-label={`Colour ${c}`}
+                  aria-pressed={color === c}
                 />
               ))}
             </div>

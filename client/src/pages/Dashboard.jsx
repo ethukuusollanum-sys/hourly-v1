@@ -95,6 +95,7 @@ export default function Dashboard({ profile }) {
 
   return (
     <>
+      <h1 className="sr-only">Dashboard</h1>
       <div className="sg">
         <div className="sc scg">
           <div className="sl2">Logged Today</div>
@@ -137,7 +138,8 @@ export default function Dashboard({ profile }) {
           <button className="ib" onClick={prevDay} aria-label="Previous day" style={{ width: 32, height: 32 }}>
             <ChevronLeft size={16} />
           </button>
-          <div style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => {
+          <button type="button" aria-label={`Selected date ${selectedDate}. Choose a different date`}
+            style={{ textAlign: 'center', cursor: 'pointer', background: 'none', border: 'none', fontFamily: 'var(--fn)', minHeight: 40, padding: '4px 12px' }} onClick={() => {
             const picker = document.createElement('input')
             picker.type = 'date'
             picker.value = selectedDate
@@ -154,7 +156,7 @@ export default function Dashboard({ profile }) {
             <div style={{ fontSize: 10.5, color: isToday ? 'var(--ac)' : 'var(--tx3)', marginTop: 2 }}>
               {isToday ? 'Today' : dateLabel}
             </div>
-          </div>
+          </button>
           <div style={{ display: 'flex', gap: 4 }}>
             {!isToday && (
               <button className="ib" onClick={goToday} aria-label="Go to today" style={{ width: 32, height: 32, fontSize: 10, fontFamily: 'var(--mo)', color: 'var(--ac)' }}>

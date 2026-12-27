@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import useDialogFocus from '../hooks/useDialogFocus'
 import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
 import { formatDate, getSlots, H, M, ROW_COLORS, sortByCreatedAsc, getToday, localDateString } from '../lib/helpers'
@@ -18,6 +19,7 @@ export default function ExportModal({ profile }) {
   const [loading, setLoading] = useState(false)
 
   const categories = profile?.categories || []
+  const modalRef = useDialogFocus(open, () => setOpen(false))
 
   function openModal(opts) {
     setCatFilter(new Set(categories.map(c => c.id)))
@@ -243,7 +245,7 @@ export default function ExportModal({ profile }) {
 
   return (
     <div className="ov" onClick={() => setOpen(false)}>
-      <div className="modal modal-lg" onClick={e => e.stopPropagation()}>
+      <div className="modal modal-lg" ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Export Report" onClick={e => e.stopPropagation()}>
         <div className="mh">
           <div>
             <div className="mt2">Export Report</div>
@@ -259,16 +261,18 @@ export default function ExportModal({ profile }) {
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
               {[['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'This week'], ['lastweek', 'Last week'], ['month', 'This month'], ['lastmonth', 'Last month'], ['all', 'All time'], ['custom', 'Custom']].map(([p, label]) => (
                 <button
+                  type="button"
                   key={p}
                   className={`period-btn${period === p ? ' on' : ''}`}
+                  aria-pressed={period === p}
                   onClick={() => setPeriod(p)}
                 >{label}</button>
               ))}
             </div>
             {period === 'custom' && (
               <div className="tc2" style={{ marginBottom: 8 }}>
-                <div className="fd"><label>From Date</label><input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} /></div>
-                <div className="fd"><label>To Date</label><input type="date" value={toDate} onChange={e => setToDate(e.target.value)} /></div>
+                <div className="fd"><label htmlFor="exp-from">From Date</label><input id="exp-from" type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} /></div>
+                <div className="fd"><label htmlFor="exp-to">To Date</label><input id="exp-to" type="date" value={toDate} onChange={e => setToDate(e.target.value)} /></div>
               </div>
             )}
             <div style={{ fontSize: 12, color: 'var(--ac)', marginTop: 8, fontFamily: 'var(--mo)', display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -280,8 +284,10 @@ export default function ExportModal({ profile }) {
             <div className="cg" style={{ gap: 5 }}>
               {categories.map(c => (
                 <button
+                  type="button"
                   key={c.id}
                   className={`chip${catFilter.has(c.id) ? ' on' : ''}`}
+                  aria-pressed={catFilter.has(c.id)}
                   onClick={() => toggleCat(c.id)}
                 ><CatIcon icon={c.icon} size={11} /> {c.name}</button>
               ))}
@@ -293,15 +299,15 @@ export default function ExportModal({ profile }) {
               <div>
                 <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--tx2)', marginBottom: 6 }}>Sheet layout</div>
                 <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                  <button className={`period-btn${fmt === 'per-day' ? ' on' : ''}`} onClick={() => setFmt('per-day')}>Per Day (sheets)</button>
-                  <button className={`period-btn${fmt === 'combined' ? ' on' : ''}`} onClick={() => setFmt('combined')}>Combined</button>
+                  <button type="button" className={`period-btn${fmt === 'per-day' ? ' on' : ''}`} aria-pressed={fmt === 'per-day'} onClick={() => setFmt('per-day')}>Per Day (sheets)</button>
+                  <button type="button" className={`period-btn${fmt === 'combined' ? ' on' : ''}`} aria-pressed={fmt === 'combined'} onClick={() => setFmt('combined')}>Combined</button>
                 </div>
               </div>
               <div>
                 <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--tx2)', marginBottom: 6 }}>Duration column</div>
                 <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                  <button className={`period-btn${includeDur ? ' on' : ''}`} onClick={() => setIncludeDur(true)}>Include</button>
-                  <button className={`period-btn${!includeDur ? ' on' : ''}`} onClick={() => setIncludeDur(false)}>Exclude</button>
+                  <button type="button" className={`period-btn${includeDur ? ' on' : ''}`} aria-pressed={includeDur} onClick={() => setIncludeDur(true)}>Include</button>
+                  <button type="button" className={`period-btn${!includeDur ? ' on' : ''}`} aria-pressed={!includeDur} onClick={() => setIncludeDur(false)}>Exclude</button>
                 </div>
               </div>
             </div>

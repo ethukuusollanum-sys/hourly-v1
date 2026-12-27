@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, lazy, Suspense } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -6,11 +6,13 @@ import { supabase } from '../config/supabase'
 import { esc, loadMode } from '../lib/helpers'
 import { LayoutDashboard, CalendarDays, Users, BarChart2, Settings, Download, LogOut, ChevronsUpDown, Timer, X, SquareArrowOutUpRight, RefreshCw } from 'lucide-react'
 import ActivityModal from './ActivityModal'
-import ExportModal from './ExportModal'
-import CategoryModal from './CategoryModal'
-import CropModal from './CropModal'
 import ConfirmModal from './ConfirmModal'
-import AccSwitcher from './AccSwitcher'
+// Heavy/occasional modals split out of the main bundle. They still mount
+// with Layout (registering their window.__* openers) once their chunk loads.
+const ExportModal = lazy(() => import('./ExportModal'))
+const CategoryModal = lazy(() => import('./CategoryModal'))
+const CropModal = lazy(() => import('./CropModal'))
+const AccSwitcher = lazy(() => import('./AccSwitcher'))
 import useHourlyReminder from '../hooks/useHourlyReminder'
 
 const NAV_ITEMS = [
@@ -109,7 +111,8 @@ export default function Layout({ children, profile, onProfileUpdate }) {
 
   return (
     <>
-      <aside id="sb">
+      <a className="skip-link" href="#main-content">Skip to content</a>
+      <aside id="sb" className={sidebarOpen ? 'open' : ''}>
         <div className="logo">
           <div className="lic"><Timer size={18} color="#000" aria-hidden="true" /></div>
           <div>
@@ -124,32 +127,31 @@ export default function Layout({ children, profile, onProfileUpdate }) {
             const isActive = location.pathname === item.path ||
               (item.path === '/' && location.pathname === '/')
             return (
-              <div
+              <button
+                type="button"
                 key={item.id}
                 className={`ni${isActive ? ' on' : ''}`}
                 onClick={() => navigate(item.path)}
-                role="link"
-                tabIndex={0}
-                onKeyDown={e => { if (e.key === 'Enter') navigate(item.path) }}
                 aria-current={isActive ? 'page' : undefined}
               >
                 <span className="nic"><Icon size={16} aria-hidden="true" /></span>
                 {item.label}
-              </div>
+              </button>
             )
           })}
           <div className="sep" />
           <div className="nl">Account</div>
-          <div className={`ni${location.pathname === '/settings' ? ' on' : ''}`} onClick={() => navigate('/settings')}
-            role="link" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') navigate('/settings') }}>
+          <button type="button" className={`ni${location.pathname === '/settings' ? ' on' : ''}`} onClick={() => navigate('/settings')}
+            aria-current={location.pathname === '/settings' ? 'page' : undefined}>
             <span className="nic"><Settings size={16} aria-hidden="true" /></span>Settings
-          </div>
+          </button>
         </nav>
         <div className="sf">
           <button className="btn bs bfw bsm" onClick={() => { if (window.__openExport) window.__openExport() }} style={{ marginBottom: 4, gap: 6 }}>
             <Download size={13} aria-hidden="true" /> Export Report
           </button>
-          <div className="up" style={{ cursor: 'pointer' }} onClick={() => setShowAccSwitcher(true)}>
+          <button type="button" className="up" style={{ cursor: 'pointer', width: '100%', textAlign: 'left', fontFamily: 'var(--fn)' }}
+            onClick={() => setShowAccSwitcher(true)} aria-label="Switch account">
             <div className="av" id="sb_av">
               {userData.photoURL ? <img src={userData.photoURL} alt={`${userData.name}'s avatar`} /> : <span aria-label={userData.name}>{init}</span>}
             </div>
@@ -158,14 +160,14 @@ export default function Layout({ children, profile, onProfileUpdate }) {
               <div className="ue" id="sb_em">{userData.email}</div>
             </div>
             <ChevronsUpDown size={13} color="var(--tx3)" aria-hidden="true" />
-          </div>
+          </button>
           <button className="btn bdr bfw bsm" onClick={doLogout} style={{ marginTop: 3, gap: 6 }}>
             <LogOut size={13} aria-hidden="true" /> Sign Out
           </button>
         </div>
       </aside>
 
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <div className="bar">
           <div className="mo" style={{ alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
             <div style={{
@@ -194,14 +196,15 @@ export default function Layout({ children, profile, onProfileUpdate }) {
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-            <div
+            <button
+              type="button"
               className="av"
-              style={{ width: 28, height: 28, fontSize: 12, cursor: 'pointer' }}
+              style={{ width: 40, height: 40, fontSize: 12, cursor: 'pointer', border: 'none', padding: 0 }}
               onClick={() => navigate('/settings')}
               aria-label="Open settings"
             >
-              {userData.photoURL ? <img src={userData.photoURL} alt={`${userData.name}'s avatar`} /> : <span aria-hidden="true">{init}</span>}
-            </div>
+              {userData.photoURL ? <img src={userData.photoURL} alt="" /> : <span aria-hidden="true">{init}</span>}
+            </button>
           </div>
         </div>
         <div className="pg fa" id="vc">
@@ -286,11 +289,14 @@ export default function Layout({ children, profile, onProfileUpdate }) {
       </div>
 
       <ActivityModal profile={profile} />
-      <ExportModal profile={profile} />
-      <CategoryModal profile={profile} onUpdate={onProfileUpdate} />
-      <CropModal profile={profile} onUpdate={onProfileUpdate} />
+      <Suspense fallback={null}>
+        <ExportModal profile={profile} />
+        <CategoryModal profile={profile} onUpdate={onProfileUpdate} />
+        <CropModal profile={profile} onUpdate={onProfileUpdate} />
+      </Suspense>
       <ConfirmModal />
       {showAccSwitcher && (
+        <Suspense fallback={null}>
         <AccSwitcher
           accounts={savedAccounts}
           currentUid={user?.id}
@@ -298,6 +304,7 @@ export default function Layout({ children, profile, onProfileUpdate }) {
           onClose={() => setShowAccSwitcher(false)}
           onLogout={doLogout}
         />
+        </Suspense>
       )}
     </>
   )
