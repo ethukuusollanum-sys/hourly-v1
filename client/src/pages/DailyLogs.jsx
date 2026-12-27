@@ -1,23 +1,23 @@
 import { useState, useMemo } from 'react'
 import { useActivities } from '../context/ActivitiesContext'
-import { DAYS, MONTHS, formatDate, H, M, hexToRgba, esc, sortByCreatedAsc } from '../lib/helpers'
+import { DAYS, MONTHS, formatDate, getToday, localDateString, isBreakActivity, H, M, hexToRgba, esc, sortByCreatedAsc } from '../lib/helpers'
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
 import { supabase } from '../config/supabase'
 import { useToast } from '../context/ToastContext'
 import CatIcon from '../components/CatIcon'
 
 export default function DailyLogs({ profile }) {
-  const { activities, setActivities } = useActivities()
+  const { myActivities: activities, setActivities } = useActivities()
   const { toast } = useToast()
   const categories = profile?.categories || []
 
   const [calYear, setCalYear] = useState(new Date().getFullYear())
   const [calMonth, setCalMonth] = useState(new Date().getMonth())
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0])
+  const [selectedDate, setSelectedDate] = useState(getToday())
 
   const tomorrow = new Date()
   tomorrow.setDate(tomorrow.getDate() + 1)
-  const tomorrowStr = tomorrow.toISOString().split('T')[0]
+  const tomorrowStr = localDateString(tomorrow)
   const yesterday = new Date()
   yesterday.setDate(yesterday.getDate() - 1)
 
@@ -36,7 +36,7 @@ export default function DailyLogs({ profile }) {
     setCalYear(y)
   }
 
-  const today = new Date().toISOString().split('T')[0]
+  const today = getToday()
   const firstDay = new Date(calYear, calMonth, 1).getDay()
   const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate()
   const daysInPrev = new Date(calYear, calMonth, 0).getDate()
@@ -70,7 +70,7 @@ export default function DailyLogs({ profile }) {
   function navDay(dir) {
     const d = new Date(selectedDate + 'T12:00:00')
     d.setDate(d.getDate() + dir)
-    const ns = d.toISOString().split('T')[0]
+    const ns = localDateString(d)
     if (dir > 0 && ns > tomorrowStr) return
     setSelectedDate(ns)
     setCalYear(d.getFullYear())
@@ -81,10 +81,7 @@ export default function DailyLogs({ profile }) {
     .sort(sortByCreatedAsc)
   const isToday = selectedDate === today
   const dayTm = dayActs.reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
-  const dayWm = dayActs.filter(a => {
-    const cat = categories.find(c => c.id === a.category)
-    return cat?.name !== 'Break'
-  }).reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
+  const dayWm = dayActs.filter(a => !isBreakActivity(a, categories)).reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
 
   async function delActivity(id, name) {
     const confirmed = await window.__confirm(`Delete "${name}"?`, 'Delete Activity')

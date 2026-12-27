@@ -1,6 +1,6 @@
 import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
-import { getSlots, getBreakSlots, getSlotDuration, getSlotSegments, getToday, H, M, hexToRgba, esc, sortByCreatedAsc, calculateRemainingTime, minToString, parseSlot, timeToMin } from '../lib/helpers'
+import { getSlots, getBreakSlots, getSlotDuration, getSlotSegments, getToday, localDateString, isBreakActivity, H, M, hexToRgba, esc, sortByCreatedAsc, calculateRemainingTime, minToString, parseSlot, timeToMin } from '../lib/helpers'
 import { supabase } from '../config/supabase'
 import { Pencil, Trash2, Coffee, Clock, Calendar, CircleAlert, ListChecks, Timer, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState, useEffect, useMemo } from 'react'
@@ -10,7 +10,7 @@ import CatIcon from '../components/CatIcon'
 
 export default function Dashboard({ profile }) {
   const { user } = useAuth()
-  const { activities, setActivities, loading } = useActivities()
+  const { myActivities: activities, setActivities, loading } = useActivities()
   const { toast } = useToast()
   const today = getToday()
   const settings = profile?.settings || {}
@@ -30,7 +30,7 @@ export default function Dashboard({ profile }) {
     setSelectedDate(prev => {
       const d = new Date(prev + 'T12:00:00')
       d.setDate(d.getDate() - 1)
-      return d.toISOString().split('T')[0]
+      return localDateString(d)
     })
   }
 
@@ -38,7 +38,7 @@ export default function Dashboard({ profile }) {
     setSelectedDate(prev => {
       const d = new Date(prev + 'T12:00:00')
       d.setDate(d.getDate() + 1)
-      return d.toISOString().split('T')[0]
+      return localDateString(d)
     })
   }
 
@@ -47,10 +47,7 @@ export default function Dashboard({ profile }) {
   }
 
   const ta = activities.filter(a => a.date === selectedDate)
-  const wm = ta.filter(a => {
-    const cat = categories.find(c => c.id === a.category)
-    return cat?.name !== 'Break'
-  }).reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
+  const wm = ta.filter(a => !isBreakActivity(a, categories)).reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
   const tm = ta.reduce((s, a) => s + (parseInt(a.duration) || 60), 0)
   const slots = getSlots(settings.workStart || '09:00', settings.workEnd || '18:00')
   useBreakSync(user, settings, activities, setActivities)

@@ -9,7 +9,7 @@ import CatIcon from './CatIcon'
 
 export default function ActivityModal({ profile }) {
   const { user } = useAuth()
-  const { activities, setActivities } = useActivities()
+  const { myActivities: activities, setActivities } = useActivities()
   const { toast } = useToast()
   const [open, setOpen] = useState(false)
   const [editId, setEditId] = useState(null)
@@ -171,6 +171,7 @@ export default function ActivityModal({ profile }) {
   }
 
   async function save() {
+    if (saving) return
     if (!name.trim()) { toast('Activity name is required', 'er'); return }
     const dur = parseInt(duration) || 0
     if (dur <= 0) { toast('Duration must be greater than 0', 'er'); return }
@@ -185,7 +186,7 @@ export default function ActivityModal({ profile }) {
       if (editId) {
         const { error } = await supabase
           .from('activities')
-          .update({ name: name.trim(), category, duration: dur, notes: notes.trim(), updated_at: new Date().toISOString() })
+          .update({ name: name.trim(), category, duration: dur, notes: notes.trim(), work_start: workStart, slot, date: slotDate, updated_at: new Date().toISOString() })
           .eq('id', editId)
         if (error) throw error
         setActivities(prev => prev.map(a => a.id === editId ? { ...a, name: name.trim(), category, duration: dur, notes: notes.trim(), work_start: workStart, slot: slot } : a))
@@ -199,6 +200,7 @@ export default function ActivityModal({ profile }) {
               category,
               duration: dur,
               notes: notes.trim(),
+              work_start: workStart,
               date: slotDate,
               slot,
               created_at: new Date().toISOString(),

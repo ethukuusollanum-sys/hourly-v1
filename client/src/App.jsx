@@ -21,6 +21,29 @@ export default function App() {
   const [splashDone, setSplashDone] = useState(false)
   const [profile, setProfile] = useState(null)
   const [profileLoading, setProfileLoading] = useState(true)
+  const [profileError, setProfileError] = useState(false)
+  const [recovery, setRecovery] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [recoveryError, setRecoveryError] = useState('')
+  const [recoverySaving, setRecoverySaving] = useState(false)
+
+  useEffect(() => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovery(true)
+    })
+    return () => sub.subscription.unsubscribe()
+  }, [])
+
+  async function saveNewPassword() {
+    if (newPassword.length < 6) { setRecoveryError('Password must be at least 6 characters.'); return }
+    setRecoverySaving(true)
+    setRecoveryError('')
+    const { error } = await supabase.auth.updateUser({ password: newPassword })
+    setRecoverySaving(false)
+    if (error) { setRecoveryError(error.message); return }
+    setRecovery(false)
+    setNewPassword('')
+  }
 
   useEffect(() => {
     if (!user) {
@@ -33,6 +56,7 @@ export default function App() {
 
   async function loadProfile() {
     setProfileLoading(true)
+    setProfileError(false)
     const { data, error } = await supabase
       .from('profiles')
       .select('*')
@@ -43,9 +67,15 @@ export default function App() {
       if (data.settings?.theme) {
         applyTheme(data.settings.theme)
       } else {
-        const savedTheme = localStorage.getItem('ht_theme')
-        if (savedTheme) applyTheme(JSON.parse(savedTheme))
+        try {
+          const savedTheme = localStorage.getItem('ht_theme')
+          if (savedTheme) applyTheme(JSON.parse(savedTheme))
+        } catch { /* corrupted saved theme: ignore */ }
       }
+    } else if (error && error.code !== 'PGRST116') {
+      // A real load failure (network/RLS) is not a new user: never drop an
+      // existing account into onboarding, which would overwrite settings.
+      setProfileError(true)
     } else {
       setProfile(null)
     }
@@ -65,6 +95,24 @@ export default function App() {
     return { data, error }
   }
 
+  if (recovery) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24 }}>
+        <h1 style={{ fontSize: 18 }}>Set a new password</h1>
+        <div className="fd" style={{ width: '100%', maxWidth: 320 }}>
+          <label>New password</label>
+          <input type="password" autoComplete="new-password" placeholder="Min 6 characters"
+            value={newPassword} onChange={e => setNewPassword(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') saveNewPassword() }} />
+        </div>
+        {recoveryError && <div className="errmsg" role="alert" style={{ maxWidth: 320 }}>{recoveryError}</div>}
+        <button className="btn bp" style={{ minWidth: 200 }} onClick={saveNewPassword} disabled={recoverySaving}>
+          {recoverySaving ? 'Saving…' : 'Save new password'}
+        </button>
+      </div>
+    )
+  }
+
   if (!splashDone) return <SplashScreen onFinish={() => setSplashDone(true)} />
 
   if (loading) return <LoadingScreen />
@@ -74,6 +122,21 @@ export default function App() {
   }
 
   if (profileLoading) return <LoadingScreen />
+
+  if (profileError) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24, textAlign: 'center' }}>
+        <h1 style={{ fontSize: 18 }}>Couldn't load your profile</h1>
+        <p style={{ fontSize: 13.5, color: 'var(--tx2)', maxWidth: 340 }}>
+          Your account and data are safe — this is usually a connection problem. Please try again.
+        </p>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn bp" onClick={loadProfile}>Retry</button>
+          <button className="btn bs" onClick={() => supabase.auth.signOut()}>Sign out</button>
+        </div>
+      </div>
+    )
+  }
 
   const hasSettings = profile?.settings && Object.keys(profile.settings).length > 0
 

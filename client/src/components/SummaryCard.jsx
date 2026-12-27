@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
-import { getToday } from '../lib/helpers'
+import { getToday, localDateString } from '../lib/helpers'
 import { generateSummary, registerProvider } from '../lib/ai'
 import localProvider from '../lib/ai/providers/local'
 import { Brain, RefreshCw, Copy, Share2, Sparkles, Clock, ChevronDown } from 'lucide-react'
@@ -24,12 +24,12 @@ function getDateRange(type) {
     start.setDate(d.getDate() - day)
     const end = new Date(d)
     end.setDate(d.getDate() + (6 - day))
-    return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) }
+    return { start: localDateString(start), end: localDateString(end) }
   }
   if (type === 'monthly') {
     const start = new Date(d.getFullYear(), d.getMonth(), 1)
     const end = new Date(d.getFullYear(), d.getMonth() + 1, 0)
-    return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) }
+    return { start: localDateString(start), end: localDateString(end) }
   }
   return { start: today, end: today }
 }
@@ -38,8 +38,8 @@ function rangeKey(type, dateRange) {
   return `${type}_${dateRange.start}_${dateRange.end}`
 }
 
-export default function SummaryCard({ profile }) {
-  const { activities } = useActivities()
+export default function SummaryCard({ profile, weekRange }) {
+  const { myActivities: activities } = useActivities()
   const { toast } = useToast()
   const categories = profile?.categories || []
   const settings = profile?.settings || {}
@@ -52,7 +52,10 @@ export default function SummaryCard({ profile }) {
   const [showDropdown, setShowDropdown] = useState(false)
   const cacheRef = useRef({})
 
-  const dateRange = useMemo(() => getDateRange(period), [period])
+  const dateRange = useMemo(
+    () => (period === 'weekly' && weekRange ? weekRange : getDateRange(period)),
+    [period, weekRange]
+  )
   const cacheKey = rangeKey(period, dateRange)
 
   const filteredActivities = useMemo(() => {
@@ -129,7 +132,9 @@ export default function SummaryCard({ profile }) {
     return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
   }
 
-  const periodLabel = PERIODS.find(p => p.key === period)?.label || 'Weekly'
+  const periodLabel = period === 'weekly' && weekRange
+    ? 'Selected Week'
+    : PERIODS.find(p => p.key === period)?.label || 'Weekly'
 
   return (
     <div className="card m4">
@@ -224,7 +229,7 @@ export default function SummaryCard({ profile }) {
             </div>
           ) : error ? (
             <div style={{ padding: '16px 0', textAlign: 'center' }}>
-              <div style={{ color: 'var(--er)', fontSize: 13, marginBottom: 8 }}>{error}</div>
+              <div style={{ color: 'var(--red)', fontSize: 13, marginBottom: 8 }}>{error}</div>
               <button className="btn bs bsm" onClick={() => generate(true)} style={{ fontSize: 12 }}>
                 Try Again
               </button>

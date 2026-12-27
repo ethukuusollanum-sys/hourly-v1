@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
-import { formatDate, getSlots, H, M, ROW_COLORS, sortByCreatedAsc, getToday } from '../lib/helpers'
+import { formatDate, getSlots, H, M, ROW_COLORS, sortByCreatedAsc, getToday, localDateString } from '../lib/helpers'
 import { X, Download, Calendar } from 'lucide-react'
 import CatIcon from './CatIcon'
 
 export default function ExportModal({ profile }) {
-  const { activities } = useActivities()
+  const { myActivities: activities } = useActivities()
   const { toast } = useToast()
   const [open, setOpen] = useState(false)
   const [period, setPeriod] = useState('today')
@@ -19,9 +19,15 @@ export default function ExportModal({ profile }) {
 
   const categories = profile?.categories || []
 
-  function openModal() {
+  function openModal(opts) {
     setCatFilter(new Set(categories.map(c => c.id)))
-    setPeriod('today')
+    if (opts?.from && opts?.to) {
+      setPeriod('custom')
+      setFromDate(opts.from)
+      setToDate(opts.to)
+    } else {
+      setPeriod('today')
+    }
     setFmt('per-day')
     setIncludeDur(true)
     setOpen(true)
@@ -36,25 +42,25 @@ export default function ExportModal({ profile }) {
       case 'today': from = to = today; break
       case 'yesterday': {
         const d = new Date(now); d.setDate(d.getDate() - 1)
-        from = to = d.toISOString().split('T')[0]; break
+        from = to = localDateString(d); break
       }
       case 'week': {
         const d = new Date(now); d.setDate(d.getDate() - d.getDay())
-        from = d.toISOString().split('T')[0]; to = today; break
+        from = localDateString(d); to = today; break
       }
       case 'lastweek': {
         const d = new Date(now); d.setDate(d.getDate() - d.getDay() - 7)
         const e = new Date(d); e.setDate(e.getDate() + 6)
-        from = d.toISOString().split('T')[0]; to = e.toISOString().split('T')[0]; break
+        from = localDateString(d); to = localDateString(e); break
       }
       case 'month': {
-        from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0]
+        from = localDateString(new Date(now.getFullYear(), now.getMonth(), 1))
         to = today; break
       }
       case 'lastmonth': {
         const f = new Date(now.getFullYear(), now.getMonth() - 1, 1)
         const t = new Date(now.getFullYear(), now.getMonth(), 0)
-        from = f.toISOString().split('T')[0]; to = t.toISOString().split('T')[0]; break
+        from = localDateString(f); to = localDateString(t); break
       }
       case 'all': from = '2000-01-01'; to = '2099-12-31'; break
       default: from = fromDate || today; to = toDate || today; break
@@ -251,12 +257,12 @@ export default function ExportModal({ profile }) {
           <div className="exp-section">
             <div className="exp-stitle">Date Range</div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-              {['today', 'yesterday', 'week', 'lastweek', 'month', 'lastmonth', 'all', 'custom'].map(p => (
+              {[['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'This week'], ['lastweek', 'Last week'], ['month', 'This month'], ['lastmonth', 'Last month'], ['all', 'All time'], ['custom', 'Custom']].map(([p, label]) => (
                 <button
                   key={p}
                   className={`period-btn${period === p ? ' on' : ''}`}
                   onClick={() => setPeriod(p)}
-                >{p.charAt(0).toUpperCase() + p.slice(1)}</button>
+                >{label}</button>
               ))}
             </div>
             {period === 'custom' && (

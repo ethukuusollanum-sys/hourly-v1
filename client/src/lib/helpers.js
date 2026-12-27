@@ -145,8 +145,28 @@ export function sortByCreatedAsc(a, b) {
   return (a.created_at || '') < (b.created_at || '') ? -1 : (a.created_at || '') > (b.created_at || '') ? 1 : 0
 }
 
+// Local calendar date (YYYY-MM-DD). Never use toISOString() for calendar
+// dates: it is UTC, so "today" flips hours early/late depending on timezone.
+export function localDateString(date = new Date()) {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
 export function getToday() {
-  return new Date().toISOString().split('T')[0]
+  return localDateString()
+}
+
+// A break is identified by the is_break flag (scheduled break rows) or the
+// built-in Break category id — never by the category's display name, which
+// the user can rename.
+export function isBreakActivity(activity, categories = []) {
+  if (!activity) return false
+  if (activity.is_break) return true
+  if (activity.category === 'Break') return true
+  const cat = categories.find(c => c.id === activity.category)
+  return cat?.name === 'Break'
 }
 
 export function parseSlot(slot) {
