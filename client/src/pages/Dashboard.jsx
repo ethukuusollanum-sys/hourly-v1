@@ -1,6 +1,6 @@
 import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
-import { getSlots, getBreakSlots, getSlotDuration, getSlotSegments, getToday, localDateString, isBreakActivity, getDaySchedule, H, M, hexToRgba, esc, sortByCreatedAsc, calculateRemainingTime, parseSlot, timeToMin, durationMins, fmt12, fmtSlot12 } from '../lib/helpers'
+import { getSlots, getBreakSlots, getSlotDuration, getSlotSegments, getToday, localDateString, isBreakActivity, getDaySchedule, H, M, hexToRgba, esc, sortByCreatedAsc, calculateRemainingTime, parseSlot, timeToMin, durationMins, fmt12, fmtSlot12, categoryName } from '../lib/helpers'
 import { supabase } from '../config/supabase'
 import { Pencil, Trash2, Coffee, Clock, Calendar, CircleAlert, ChevronLeft, ChevronRight, CalendarCog, Palmtree, CalendarOff, Sun } from 'lucide-react'
 import { useState, useEffect, useMemo } from 'react'
@@ -63,7 +63,7 @@ export default function Dashboard({ profile, onUpdate }) {
   const filled = new Set(ta.map(a => a.slot))
 
   function getCat(id) {
-    return categories.find(c => c.id === id) || { id, name: id, icon: 'star', color: '#3b82f6' }
+    return categories.find(c => c.id === id) || { id, name: categoryName(categories, id), icon: 'star', color: '#3b82f6' }
   }
 
   function openEdit(act) {
@@ -235,7 +235,7 @@ export default function Dashboard({ profile, onUpdate }) {
                     <div className="edot" style={{ background: getCat(a.category).color }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div className="en">{esc(a.name)}</div>
-                      <div className="eno">{fmtSlot12(a.slot)} · {durationMins(a)}m · {a.category}</div>
+                      <div className="eno">{fmtSlot12(a.slot)} · {durationMins(a)}m · {categoryName(categories, a.category)}</div>
                     </div>
                   </div>
                 ))}
@@ -325,7 +325,7 @@ export default function Dashboard({ profile, onUpdate }) {
                           const color = isBreak ? 'var(--or)' : 'var(--ac)'
                           const act = seg.activity
                           const label = isBreak ? 'Break' : (act ? act.name : 'Work')
-                          const cat = isBreak ? 'Scheduled Break' : (act ? act.category : 'Work')
+                          const cat = isBreak ? 'Scheduled Break' : (act ? categoryName(categories, act.category) : 'Work')
                           const startStr = fmt12(seg.start)
                           const endStr = fmt12(seg.end)
                           const durStr = `${seg.end - seg.start}m`
@@ -363,7 +363,7 @@ export default function Dashboard({ profile, onUpdate }) {
                           {a.notes && <div className="eno">{esc(a.notes)}</div>}
                           <div className="em">
                             <span className="tag" style={{ background: tagBg, color: 'var(--tx)', border: `1px solid ${tagBd}` }}>
-                              <CatIcon icon={cat.icon} size={10} /> {a.category}
+                              <CatIcon icon={cat.icon} size={10} /> {cat.name}
                             </span>
                             {timeLabel ? (
                               <span className="edur" title={`${durationMins(a)}min`}>{timeLabel}</span>
@@ -409,7 +409,7 @@ export default function Dashboard({ profile, onUpdate }) {
               <div className="edot" style={{ background: getCat(a.category).color }} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="en">{esc(a.name)}</div>
-                <div className="eno">{fmtSlot12(a.slot)} · {durationMins(a)}m · {a.category}</div>
+                <div className="eno">{fmtSlot12(a.slot)} · {durationMins(a)}m · {categoryName(categories, a.category)}</div>
               </div>
               <button className="ib" onClick={() => openEdit(a)} aria-label={`Edit ${a.name}`}><Pencil size={12} /></button>
               <button className="ib del" onClick={() => delActivity(a.id, a.name)} aria-label={`Delete ${a.name}`}><Trash2 size={12} /></button>

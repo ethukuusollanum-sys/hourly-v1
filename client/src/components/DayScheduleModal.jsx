@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { X, Palmtree, CalendarOff, Briefcase, Sun } from 'lucide-react'
 import TimePicker from './TimePicker'
 import useDialogFocus from '../hooks/useDialogFocus'
-import { getDaySchedule, timeToMin, minToString, parseSlot, fmt12 } from '../lib/helpers'
+import { getDaySchedule, timeToMin, minToString, parseSlot, fmt12, dayTypeLabel } from '../lib/helpers'
 
 export const DAY_TYPES = [
   { id: 'work', label: 'Working day', icon: Briefcase },
@@ -11,9 +11,7 @@ export const DAY_TYPES = [
   { id: 'dayoff', label: 'Day off', icon: CalendarOff },
 ]
 
-export function dayTypeLabel(type) {
-  return DAY_TYPES.find(t => t.id === type)?.label || 'Working day'
-}
+export { dayTypeLabel }
 
 const sameBreaks = (a, b) =>
   JSON.stringify((a || []).map(x => [x.start, x.end]).sort()) ===

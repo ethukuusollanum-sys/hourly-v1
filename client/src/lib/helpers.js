@@ -460,3 +460,163 @@ export function getDaySchedule(settings, date) {
     earlyStart: timeToMin(workStart) < timeToMin(defaultStart),
   }
 }
+
+// ── Report helpers ────────────────────────────────────────────────────────
+// Reports (Excel export, Weekly Report) must show day types and break time
+// even for days the app was never opened: scheduled breaks are only
+// materialised as is_break rows for "today" (useBreakSync), so past days
+// have no break rows. These pure helpers reconstruct the missing pieces
+// from the effective schedule without double-counting logged rows.
+
+// Display name for a stored category value. Default categories store their
+// name as the id ("Work"), custom ones store a generated id
+// ("login_1798391883217") with the real name in profile.categories.
+// Deleted categories fall back to prettifying the id, never showing the
+// raw timestamp suffix.
+export function categoryName(categories, value) {
+  if (!value) return ''
+  const found = (categories || []).find(c => c.id === value || c.name === value)
+  if (found?.name) return found.name
+  const base = String(value).replace(/_\d{10,}$/, '')
+  return base.charAt(0).toUpperCase() + base.slice(1)
+}
+
+export function dayTypeLabel(type) {
+  return { work: 'Working day', holiday: 'Holiday', leave: 'Leave', dayoff: 'Day off' }[type] || 'Working day'
+}
+
+// Inclusive YYYY-MM-DD list. [] for invalid/reversed input or ranges
+// longer than maxDays (callers fall back to activity/override dates).
+export function enumerateDates(from, to, maxDays = 366) {
+  const valid = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) &&
+    localDateString(new Date(s + 'T12:00:00')) === s
+  if (!valid(from) || !valid(to) || from > to) return []
+  const start = new Date(from + 'T12:00:00')
+  const count = Math.round((new Date(to + 'T12:00:00') - start) / 86400000) + 1
+  if (count > maxDays) return []
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(start)
+    d.setDate(d.getDate() + i)
+    return localDateString(d)
+  })
+}
+
+function mergeWindows(windows) {
+  const sorted = windows.filter(w => w.end > w.start).sort((a, b) => a.start - b.start)
+  const merged = []
+  for (const w of sorted) {
+    const last = merged[merged.length - 1]
+    if (last && w.start <= last.end) last.end = Math.max(last.end, w.end)
+    else merged.push({ ...w })
+  }
+  return merged
+}
+
+// Minutes-since-midnight interval an activity occupies. Exact when
+// work_start is stored; otherwise inferred from the slot start (the same
+// convention Daily Logs uses). null when there is no usable start.
+function activityInterval(activity) {
+  const dur = durationMins(activity)
+  if (dur <= 0) return null
+  let start = null
+  if (isValidTime(activity?.work_start)) start = timeToMin(activity.work_start)
+  else if (typeof activity?.slot === 'string' && activity.slot.includes(' - ')) {
+    start = timeToMin(parseSlot(activity.slot).start)
+  }
+  if (start == null) return null
+  return { start, end: Math.min(1440, start + dur) }
+}
+
+// Scheduled break time for one date that is NOT already covered by a
+// logged row. Coverage subtracted: logged breaks (so a materialised
+// is_break row is never counted twice) and logged work overlapping the
+// break window (worked through that part). Returns storage-format rows
+// [{ start, end, duration, label: 'Scheduled break' }]; [] on
+// holiday/leave/day-off and when breaks were skipped for the day.
+export function reportBreakRows(settings, date, dayActivities = [], _categories = []) {
+  const schedule = getDaySchedule(settings, date)
+  if (!schedule.isWorkingDay) return []
+  const dayStart = timeToMin(schedule.workStart)
+  const dayEnd = timeToMin(schedule.workEnd)
+  const windows = mergeWindows((schedule.breakSlots || [])
+    .filter(b => isValidTime(b?.start) && isValidTime(b?.end))
+    .map(b => ({ start: Math.max(dayStart, timeToMin(b.start)), end: Math.min(dayEnd, timeToMin(b.end)) })))
+  if (!windows.length) return []
+
+  const covered = []
+  for (const a of dayActivities || []) {
+    if (a?.is_break && typeof a.slot === 'string' && a.slot.includes(' - ')) {
+      // Materialised break rows carry the slot window + break minutes, not
+      // the break's own start (a 1:15–1:45 PM break is slot 1–2 PM, 30m).
+      // Coverage is the slot∩schedule overlap, trimmed to the row duration.
+      const { start, end } = parseSlot(a.slot)
+      let remaining = durationMins(a)
+      for (const w of windows) {
+        if (remaining <= 0) break
+        const s = Math.max(w.start, timeToMin(start))
+        const e = Math.min(w.end, timeToMin(end), s + remaining)
+        if (e > s) { covered.push({ start: s, end: e }); remaining -= e - s }
+      }
+      continue
+    }
+    const iv = activityInterval(a)
+    if (iv) covered.push(iv)
+  }
+
+  const rows = []
+  for (const w of windows) {
+    let segments = [w]
+    for (const c of mergeWindows(covered)) {
+      segments = segments.flatMap(seg => {
+        if (c.end <= seg.start || c.start >= seg.end) return [seg]
+        const out = []
+        if (c.start > seg.start) out.push({ start: seg.start, end: c.start })
+        if (c.end < seg.end) out.push({ start: c.end, end: seg.end })
+        return out
+      })
+      if (!segments.length) break
+    }
+    for (const seg of segments) {
+      rows.push({
+        start: minToString(seg.start),
+        end: minToString(seg.end),
+        duration: seg.end - seg.start,
+        label: 'Scheduled break',
+      })
+    }
+  }
+  return rows
+}
+
+// One day's report numbers. breakMins = logged breaks + scheduled break
+// time not already covered (see reportBreakRows), so break time is
+// captured even when the app was never opened that day. Pass
+// precomputedBreakRows to override synthesis (e.g. [] for future dates,
+// or rows computed against unfiltered activities in the export).
+export function reportDaySummary(settings, date, dayActivities = [], categories = [], precomputedBreakRows) {
+  const schedule = getDaySchedule(settings, date)
+  const acts = Array.isArray(dayActivities) ? dayActivities : []
+  const workActs = acts.filter(a => !isBreakActivity(a, categories))
+  const loggedBreakMins = schedule.isWorkingDay
+    ? acts.filter(a => isBreakActivity(a, categories)).reduce((s, a) => s + durationMins(a), 0)
+    : 0
+  const breakRows = precomputedBreakRows !== undefined
+    ? precomputedBreakRows
+    : reportBreakRows(settings, date, acts, categories)
+  const scheduledBreakMins = breakRows.reduce((s, r) => s + r.duration, 0)
+  return {
+    date,
+    type: schedule.type,
+    label: dayTypeLabel(schedule.type),
+    isWorkingDay: schedule.isWorkingDay,
+    workMins: workActs.reduce((s, a) => s + durationMins(a), 0),
+    breakMins: loggedBreakMins + scheduledBreakMins,
+    loggedBreakMins,
+    scheduledBreakMins,
+    scheduledBreakRows: breakRows.length,
+    activityCount: workActs.length,
+    overtimeMins: schedule.isWorkingDay ? schedule.overtimeMins : 0,
+    isOvertime: schedule.isWorkingDay && schedule.isOvertime,
+    lateStart: schedule.isWorkingDay && schedule.lateStart,
+  }
+}

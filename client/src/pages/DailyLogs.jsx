@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import { useActivities } from '../context/ActivitiesContext'
-import { DAYS, MONTHS, formatDate, getToday, localDateString, isBreakActivity, H, M, hexToRgba, esc, timeToMin, durationMins, getDaySchedule, getSlots, getBreakSlots, parseSlot, fmt12 } from '../lib/helpers'
+import { DAYS, MONTHS, formatDate, getToday, localDateString, isBreakActivity, H, M, hexToRgba, esc, timeToMin, durationMins, getDaySchedule, getSlots, getBreakSlots, parseSlot, fmt12, categoryName } from '../lib/helpers'
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
 import { supabase } from '../config/supabase'
 import { useToast } from '../context/ToastContext'
@@ -22,7 +22,7 @@ export default function DailyLogs({ profile }) {
   const datesWithLogs = useMemo(() => new Set(activities.map(a => a.date)), [activities])
 
   function getCat(id) {
-    return categories.find(c => c.id === id) || { id, name: id, icon: 'star', color: '#3b82f6' }
+    return categories.find(c => c.id === id) || { id, name: categoryName(categories, id), icon: 'star', color: '#3b82f6' }
   }
 
   function calNav(dir) {
