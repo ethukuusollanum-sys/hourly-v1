@@ -2,7 +2,8 @@ import { useEffect, useState, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import { supabase, isSupabaseConfigured } from './config/supabase'
-import { DEFAULT_CATEGORIES, applyTheme, loadMode } from './lib/helpers'
+import { DEFAULT_CATEGORIES, applyTheme, loadMode, settingsPatch, applySettingsPatch } from './lib/helpers'
+import { isMissingRpcError } from './lib/team'
 
 import AuthPage from './pages/AuthPage'
 import OnboardingPage from './pages/OnboardingPage'
@@ -36,7 +37,7 @@ export default function App() {
   }, [])
 
   async function saveNewPassword() {
-    if (newPassword.length < 6) { setRecoveryError('Password must be at least 6 characters.'); return }
+    if (newPassword.length < 8) { setRecoveryError('Password must be at least 8 characters.'); return }
     setRecoverySaving(true)
     setRecoveryError('')
     const { error } = await supabase.auth.updateUser({ password: newPassword })
@@ -61,11 +62,22 @@ export default function App() {
     setProfileError(false)
     let data, error
     try {
-      ;({ data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', uid)
-        .single())
+      // Hardened schema: own full profile (incl. settings/categories)
+      // comes from get_my_profile(); co-members only get display
+      // columns. Fall back to the table read before that SQL runs.
+      const rpc = await supabase.rpc('get_my_profile')
+      if (!rpc.error) {
+        data = Array.isArray(rpc.data) ? (rpc.data[0] || null) : rpc.data
+        if (!data) error = { code: 'PGRST116' }
+      } else if (isMissingRpcError(rpc.error, 'get_my_profile')) {
+        ;({ data, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', uid)
+          .single())
+      } else {
+        error = rpc.error
+      }
     } catch (e) {
       error = e
     }
@@ -93,17 +105,60 @@ export default function App() {
     }
   }
 
-  async function updateProfile(updates) {
+  async function fetchOwnProfile() {
+    const rpc = await supabase.rpc('get_my_profile')
+    if (!rpc.error) return Array.isArray(rpc.data) ? (rpc.data[0] || null) : rpc.data
+    if (!isMissingRpcError(rpc.error, 'get_my_profile')) throw rpc.error
     const { data, error } = await supabase
-      .from('profiles')
-      .update(updates)
-      .eq('id', user.id)
-      .select()
-      .single()
-    if (!error && data) {
-      setProfile(data)
+      .from('profiles').select('*').eq('id', user.id).single()
+    if (error) throw error
+    return data
+  }
+
+  async function updateProfile(updates) {
+    try {
+      const payload = { ...updates }
+      let expectedUpdatedAt = profile?.updated_at
+      // Settings JSONB clobber guard: apply only keys this screen
+      // actually changed onto the freshest settings, so a stale tab
+      // cannot wipe newer keys (day overrides, theme, …).
+      if (payload.settings) {
+        const patch = settingsPatch(profile?.settings, payload.settings)
+        if (Object.keys(patch).length === 0) {
+          delete payload.settings
+        } else {
+          const latest = await fetchOwnProfile()
+          payload.settings = applySettingsPatch(latest?.settings, patch)
+          if (latest?.updated_at) expectedUpdatedAt = latest.updated_at
+        }
+      }
+      // Drop unchanged categories so a settings save can't overwrite a
+      // category edit made elsewhere with a stale copy.
+      if (payload.categories &&
+          JSON.stringify(payload.categories) === JSON.stringify(profile?.categories)) {
+        delete payload.categories
+      }
+      if (Object.keys(payload).length === 0) return { data: profile, error: null }
+
+      let query = supabase.from('profiles').update(payload).eq('id', user.id)
+      // Optimistic concurrency when the hardened schema provides
+      // updated_at: fail instead of silently overwriting a newer save.
+      if (expectedUpdatedAt) query = query.eq('updated_at', expectedUpdatedAt)
+      const { data: rows, error } = await query.select('id')
+      if (error) return { data: null, error }
+      if (!rows?.length) {
+        // 0 rows = profile changed elsewhere (or was deleted). Refresh
+        // local state and report a retryable conflict, not fake success.
+        const fresh = await fetchOwnProfile().catch(() => null)
+        if (fresh) setProfile(fresh)
+        return { data: null, error: new Error('Your profile changed on another device. Please review and save again.') }
+      }
+      const data = await fetchOwnProfile()
+      if (data) setProfile(data)
+      return { data, error: null }
+    } catch (error) {
+      return { data: null, error }
     }
-    return { data, error }
   }
 
   if (!isSupabaseConfigured) {
@@ -124,7 +179,7 @@ export default function App() {
         <h1 style={{ fontSize: 18 }}>Set a new password</h1>
         <div className="fd" style={{ width: '100%', maxWidth: 320 }}>
           <label htmlFor="recovery-password">New password</label>
-          <input id="recovery-password" type="password" autoComplete="new-password" placeholder="Min 6 characters"
+          <input id="recovery-password" type="password" autoComplete="new-password" placeholder="Min 8 characters"
             value={newPassword} onChange={e => setNewPassword(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') saveNewPassword() }} />
         </div>

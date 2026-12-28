@@ -3,7 +3,7 @@ import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
 import { supabase } from '../config/supabase'
 import { useAuth } from '../context/AuthContext'
-import { getToday, getSlotDuration, getSuggestedWorkStart, hasOverlapWithBreaks, parseSlot, timeToMin, getDaySchedule, getBreakSlots, durationMins, fmt12, fmtSlot12 } from '../lib/helpers'
+import { getToday, getSlotDuration, getSuggestedWorkStart, hasOverlapWithBreaks, parseSlot, timeToMin, getDaySchedule, getBreakSlots, durationMins, fmt12, fmtSlot12, validateActivityFields, friendlyDbError, LIMITS } from '../lib/helpers'
 import TimePicker from './TimePicker'
 import { X, ChevronDown } from 'lucide-react'
 import CatIcon from './CatIcon'
@@ -28,6 +28,7 @@ export default function ActivityModal({ profile }) {
   const [isDirty, setIsDirty] = useState(false)
   const isDirtyRef = useRef(false)
   const confirmingRef = useRef(false)
+  const savingRef = useRef(false) // synchronous double-submit guard (state is async)
   const modalRef = useDialogFocus(open)
 
   const categories = profile?.categories || []
@@ -210,8 +211,9 @@ export default function ActivityModal({ profile }) {
   }
 
   async function save() {
-    if (saving) return
-    if (!name.trim()) { toast('Activity name is required', 'er'); return }
+    if (savingRef.current) return
+    const fieldError = validateActivityFields({ name, notes, category })
+    if (fieldError) { toast(fieldError, 'er'); return }
     const dur = parseInt(duration) || 0
     if (dur <= 0) { toast('Duration must be greater than 0', 'er'); return }
     if (!workStart.trim()) { toast('Work start time is required', 'er'); return }
@@ -221,19 +223,22 @@ export default function ActivityModal({ profile }) {
     if (dur > remaining) { toast('Duration exceeds available time in this slot', 'er'); return }
     if (!slotDate) { toast('Date is required', 'er'); return }
     if (slotDate > getToday()) { toast('Future date logs cannot be added', 'er'); return }
+    savingRef.current = true
     setSaving(true)
 
     try {
       if (editId) {
-        const payload = { name: name.trim(), category, duration: dur, notes: notes.trim(), work_start: workStart, slot, date: slotDate, updated_at: new Date().toISOString() }
-        let { error } = await supabase.from('activities').update(payload).eq('id', editId)
+        // No client-supplied timestamps: DB defaults/triggers own them.
+        const payload = { name: name.trim(), category, duration: dur, notes: notes.trim(), work_start: workStart, slot, date: slotDate }
+        let { data: rows, error } = await supabase.from('activities').update(payload).eq('id', editId).eq('user_id', user.id).select('id')
         if (error && isMissingWorkStart(error)) {
           // Live DB may not have the work_start column yet (schema.sql
           // migration not run) — save without it rather than failing.
           const { work_start: _ws, ...rest } = payload
-          ;({ error } = await supabase.from('activities').update(rest).eq('id', editId))
+          ;({ data: rows, error } = await supabase.from('activities').update(rest).eq('id', editId).eq('user_id', user.id).select('id'))
         }
         if (error) throw error
+        if (!rows?.length) throw new Error('This log no longer exists — refresh and try again.')
         setActivities(prev => prev.map(a => a.id === editId ? { ...a, name: name.trim(), category, duration: dur, notes: notes.trim(), work_start: workStart, slot: slot } : a))
         toast('Updated', 'ok')
       } else {
@@ -246,7 +251,6 @@ export default function ActivityModal({ profile }) {
             work_start: workStart,
             date: slotDate,
             slot,
-            created_at: new Date().toISOString(),
           }
           let { data, error } = await supabase.from('activities').insert(payload).select().single()
           if (error && isMissingWorkStart(error)) {
@@ -259,17 +263,18 @@ export default function ActivityModal({ profile }) {
       }
       closeModal()
     } catch (err) {
-      toast(err?.message ? `Save failed: ${err.message}` : 'Save failed', 'er')
+      toast(`Save failed: ${friendlyDbError(err)}`, 'er')
       console.error(err)
     }
+    savingRef.current = false
     setSaving(false)
   }
 
   async function delActivity(id, activityName) {
     const confirmed = await window.__confirm(`Delete "${activityName || name}"?`, 'Delete Activity')
     if (!confirmed) return
-    const { error } = await supabase.from('activities').delete().eq('id', id)
-    if (!error) {
+    const { data: rows, error } = await supabase.from('activities').delete().eq('id', id).eq('user_id', user.id).select('id')
+    if (!error && rows?.length) {
       setActivities(prev => prev.filter(a => a.id !== id))
       toast('Deleted', 'inf')
     } else {
@@ -465,6 +470,7 @@ export default function ActivityModal({ profile }) {
                 <label htmlFor="am-notes">Notes <span style={{ color: 'var(--tx3)' }}>(optional)</span></label>
                 <textarea
                   id="am-notes"
+                  maxLength={LIMITS.activityNotes}
                   value={notes}
                   onChange={e => { setNotes(e.target.value); setIsDirty(true) }}
                   onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canSave) save() }}

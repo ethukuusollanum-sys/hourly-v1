@@ -78,7 +78,6 @@ export default function useBreakSync(user, settings, activities, setActivities) 
               date: today,
               slot: d.slot,
               is_break: true,
-              created_at: new Date().toISOString(),
             }))
           ).select()
           if (!error && data) {
@@ -86,6 +85,23 @@ export default function useBreakSync(user, settings, activities, setActivities) 
               const ids = new Set(prev.map(a => a.id))
               return [...prev, ...data.filter(d => !ids.has(d.id))]
             })
+          } else if (error?.code === '23505') {
+            // Another tab/device inserted the same scheduled break first
+            // (unique index in schema §11). Retry row-by-row, ignoring
+            // rows that now exist; realtime refresh will reconcile.
+            for (const d of toAdd) {
+              const { data: row, error: rowError } = await supabase.from('activities').insert({
+                user_id: user.id, name: 'Break', category: 'Break',
+                duration: d.duration, notes: '', date: today, slot: d.slot, is_break: true,
+              }).select()
+              if (!rowError && row?.length) {
+                setActivities(prev => prev.some(a => a.id === row[0].id) ? prev : [...prev, row[0]])
+              } else if (rowError && rowError.code !== '23505') {
+                console.error('break sync insert failed', rowError)
+              }
+            }
+          } else if (error) {
+            console.error('break sync insert failed', error)
           }
         }
       } catch (err) {

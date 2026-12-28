@@ -12,7 +12,8 @@
 // helpers below can be unit-tested in Node without importing config.
 
 export const JOIN_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // no I/O/0/1
-export const JOIN_CODE_LENGTH = 8
+export const JOIN_CODE_LENGTH = 10 // new codes; legacy 8-char codes stay valid
+export const LEGACY_JOIN_CODE_LENGTH = 8
 
 /** Normalise user input: uppercase, strip spaces/hyphens/other separators. */
 export function normalizeJoinCode(input) {
@@ -21,15 +22,16 @@ export function normalizeJoinCode(input) {
 
 export function isValidJoinCode(input) {
   const code = normalizeJoinCode(input)
-  if (code.length !== JOIN_CODE_LENGTH) return false
+  if (code.length !== JOIN_CODE_LENGTH && code.length !== LEGACY_JOIN_CODE_LENGTH) return false
   return [...code].every(ch => JOIN_CODE_ALPHABET.includes(ch))
 }
 
 /** Display form XXXX-XXXX (input may be raw or already formatted). */
 export function formatJoinCode(input) {
   const code = normalizeJoinCode(input)
-  if (code.length !== JOIN_CODE_LENGTH) return code
-  return `${code.slice(0, 4)}-${code.slice(4)}`
+  if (code.length === LEGACY_JOIN_CODE_LENGTH) return `${code.slice(0, 4)}-${code.slice(4)}`
+  if (code.length === JOIN_CODE_LENGTH) return `${code.slice(0, 5)}-${code.slice(5)}`
+  return code
 }
 
 /**
@@ -96,7 +98,23 @@ export async function detectTeamMode(supabase, userId, { force = false } = {}) {
 }
 
 /** My teams with my role, earliest membership first. [] in legacy mode. */
+/** True when an RPC simply isn't installed yet (pre-hardening SQL). */
+export function isMissingRpcError(error, rpcName) {
+  if (!error) return false
+  if (error.code === 'PGRST202') return true
+  const msg = `${error.message || ''} ${error.details || ''}`
+  return msg.includes(rpcName) && /could not find|does not exist|schema cache/i.test(msg)
+}
+
 export async function fetchMyTeams(supabase, userId) {
+  // Hardened schema: get_my_teams() returns join_code only to owners
+  // (the column is not selectable by members). Fall back to the table
+  // read while that SQL hasn't been run yet.
+  const rpc = await supabase.rpc('get_my_teams')
+  if (!rpc.error) {
+    return (rpc.data || []).map(t => ({ ...t, joined_at: t.joined_at || t.created_at }))
+  }
+  if (!isMissingRpcError(rpc.error, 'get_my_teams')) throw rpc.error
   const { data: memberships, error } = await supabase
     .from('team_members')
     .select('team_id, role, created_at')
@@ -160,8 +178,31 @@ export async function joinTeamByCode(supabase, code) {
     code: normalizeJoinCode(code),
   })
   if (error) throw error
+  const row = firstRow(data)
+  // Hardened RPC returns zero rows for an invalid code instead of
+  // raising, so the failed attempt can be recorded for rate limiting
+  // (an exception would roll the attempt log back).
+  if (!row) throw new Error('Invalid join code')
   clearTeamModeCache()
-  return firstRow(data)
+  return row
+}
+
+/**
+ * Teammate display profiles (id/name/email/photo/role only). Hardened
+ * schema serves these via RPC so co-members cannot read the full
+ * profiles row (settings/categories) through the API; falls back to
+ * the legacy column-limited select before that SQL is run.
+ */
+export async function fetchTeammateProfiles(supabase, ids) {
+  const rpc = await supabase.rpc('get_teammate_profiles', { ids })
+  if (!rpc.error) return rpc.data || []
+  if (!isMissingRpcError(rpc.error, 'get_teammate_profiles')) throw rpc.error
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, name, email, photo_url, role:settings->>role')
+    .in('id', ids)
+  if (error) throw error
+  return data || []
 }
 
 export async function leaveTeam(supabase, teamId) {

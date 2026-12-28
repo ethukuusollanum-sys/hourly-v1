@@ -4,7 +4,7 @@ import { useActivities } from '../context/ActivitiesContext'
 import { supabase } from '../config/supabase'
 import { getToday, H, M, esc, timeToMin, durationMins, isBreakActivity, fmtSlot12, categoryName } from '../lib/helpers'
 import CatIcon from '../components/CatIcon'
-import { detectTeamMode, fetchMyTeams, getTeammateIds, pickPrimaryTeam } from '../lib/team'
+import { detectTeamMode, fetchMyTeams, fetchTeammateProfiles, getTeammateIds, pickPrimaryTeam } from '../lib/team'
 import { Users } from 'lucide-react'
 
 export default function TeamView({ profile }) {
@@ -50,13 +50,15 @@ export default function TeamView({ profile }) {
     }
     if (seq !== loadSeq.current) return
 
-    const { data: profiles, error } = await supabase
-      .from('profiles')
-      .select('id, name, email, photo_url, role:settings->>role')
-      .in('id', ids)
-
+    let profiles
+    try {
+      profiles = await fetchTeammateProfiles(supabase, ids)
+    } catch (err) {
+      console.error('Failed to load teammate profiles', err)
+      if (seq === loadSeq.current) { setLoadError(true); setLoading(false) }
+      return
+    }
     if (seq !== loadSeq.current) return
-    if (error || !profiles) { setLoadError(true); setLoading(false); return }
 
     setMates(profiles.filter(p => p.id !== user.id).map(p => ({
       uid: p.id,

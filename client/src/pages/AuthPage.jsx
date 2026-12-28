@@ -41,12 +41,15 @@ export default function AuthPage() {
     setError('')
     if (!name.trim()) { setError('Please enter your name.'); return }
     if (!email || !email.includes('@')) { setError('Please enter a valid email.'); return }
-    if (password.length < 6) { setError('Password must be at least 6 characters.'); return }
+    if (password.length < 8) { setError('Password must be at least 8 characters.'); return }
     setLoading(true)
     const { error: err, data } = await supabase.auth.signUp({
       email: email.trim(),
       password,
-      options: { data: { name: name.trim() } },
+      options: {
+        data: { name: name.trim().slice(0, 100) },
+        emailRedirectTo: window.location.origin + '/',
+      },
     })
     if (err) {
       setError(friendlyErr(err.code || err.message))
@@ -177,7 +180,7 @@ export default function AuthPage() {
                   <label htmlFor="signup-name">Full Name</label>
                   <div className="iw hic">
                     <span className="iic"><User size={15} color="var(--tx3)" aria-hidden="true" /></span>
-                    <input id="signup-name" type="text" placeholder="Jane Doe" autoComplete="name"
+                    <input id="signup-name" type="text" placeholder="Jane Doe" autoComplete="name" maxLength={100}
                       value={name} onChange={e => setName(e.target.value)} />
                   </div>
                 </div>
@@ -193,7 +196,7 @@ export default function AuthPage() {
                   <label htmlFor="signup-password">Password</label>
                   <div className="iw hic hicr">
                     <span className="iic"><Lock size={15} color="var(--tx3)" aria-hidden="true" /></span>
-                    <input id="signup-password" type={showPw ? 'text' : 'password'} placeholder="Min 6 characters" minLength={6} autoComplete="new-password"
+                    <input id="signup-password" type={showPw ? 'text' : 'password'} placeholder="Min 8 characters" minLength={8} autoComplete="new-password"
                       value={password} onChange={e => setPassword(e.target.value)} />
                     <button type="button" className="iic-r" onClick={() => setShowPw(!showPw)} aria-label={showPw ? 'Hide password' : 'Show password'} aria-pressed={showPw}>
                       {showPw ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
@@ -312,8 +315,8 @@ function friendlyErr(code) {
     'invalid_credentials': 'Invalid email or password.',
     'email-already-in-use': 'Email already registered.',
     'email_taken': 'Email already registered.',
-    'weak-password': 'Password must be at least 6 characters.',
-    'weak_password': 'Password must be at least 6 characters.',
+    'weak-password': 'Password must be at least 8 characters.',
+    'weak_password': 'Password must be at least 8 characters.',
     'too-many-requests': 'Too many attempts. Please wait.',
     'too_many_requests': 'Too many attempts. Please wait.',
     'network-request-failed': 'Network error.',

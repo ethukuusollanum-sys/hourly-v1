@@ -29,9 +29,13 @@ test('isValidJoinCode accepts generated alphabet, rejects lookalikes', () => {
   assert.equal(isValidJoinCode('ABCD234O'), false)
   assert.equal(isValidJoinCode('ABCD2340'), false)
   assert.equal(isValidJoinCode('ABCD2341'), false)
+  // new 10-char codes valid; legacy 8-char codes remain valid
+  assert.equal(isValidJoinCode('ABCD234567'), true)
+  assert.equal(isValidJoinCode('abcd2-34567'), true)
   // wrong length
   assert.equal(isValidJoinCode('ABCD234'), false)
   assert.equal(isValidJoinCode('ABCD23456'), false)
+  assert.equal(isValidJoinCode('ABCD2345678'), false)
   assert.equal(isValidJoinCode(''), false)
 })
 
@@ -39,6 +43,8 @@ test('formatJoinCode renders XXXX-XXXX and passes through invalid input', () => 
   assert.equal(formatJoinCode('ABCD2345'), 'ABCD-2345')
   assert.equal(formatJoinCode('abcd2345'), 'ABCD-2345')
   assert.equal(formatJoinCode('ABCD-2345'), 'ABCD-2345')
+  assert.equal(formatJoinCode('ABCD234567'), 'ABCD2-34567')
+  assert.equal(formatJoinCode(null), '')
   assert.equal(formatJoinCode('ABC'), 'ABC')
 })
 

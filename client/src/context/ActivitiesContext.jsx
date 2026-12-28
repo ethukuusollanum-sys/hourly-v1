@@ -22,13 +22,22 @@ export function ActivitiesProvider({ children, profile }) {
     setLoading(true)
     setActivities([]) // never show the previous account's rows while loading
 
+    // Realtime fires per row; a break-sync burst or teammate activity
+    // must not trigger a full-history reload per event. Debounce and
+    // coalesce into one refresh.
+    let debounceTimer = null
+    const scheduleRefresh = () => {
+      if (debounceTimer) clearTimeout(debounceTimer)
+      debounceTimer = setTimeout(() => { debounceTimer = null; refreshActivities() }, 600)
+    }
     const subscription = supabase
       .channel(`activities-${userId}-${profile?.settings?.team || 'solo'}`)
       .on('postgres_changes',
         { event: '*', schema: 'public', table: 'activities' },
-        () => {
-          refreshActivities()
-        }
+        scheduleRefresh
+        // No server-side filter: RLS already limits events to own +
+        // co-member rows, and postgres_changes filters support only a
+        // single equality (cannot express "user_id IN teammates").
       )
       .subscribe()
 
@@ -51,7 +60,7 @@ export function ActivitiesProvider({ children, profile }) {
       for (let from = 0; ; from += PAGE_SIZE) {
         const { data, error } = await supabase
           .from('activities')
-          .select('*')
+          .select('id, user_id, name, category, duration, notes, date, slot, is_break, work_start, created_at, updated_at')
           .in('user_id', ids)
           .order('created_at', { ascending: true })
           .order('id', { ascending: true })
@@ -71,6 +80,7 @@ export function ActivitiesProvider({ children, profile }) {
 
     return () => {
       refreshSeq.current++
+      if (debounceTimer) clearTimeout(debounceTimer)
       supabase.removeChannel(subscription)
     }
   }, [userId, profile?.settings?.team])

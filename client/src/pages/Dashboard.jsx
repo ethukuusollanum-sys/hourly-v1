@@ -83,8 +83,8 @@ export default function Dashboard({ profile, onUpdate }) {
   async function delActivity(id, name) {
     const confirmed = await window.__confirm(`Delete "${name}"?`, 'Delete Activity')
     if (!confirmed) return
-    const { error } = await supabase.from('activities').delete().eq('id', id)
-    if (!error) {
+    const { data: rows, error } = await supabase.from('activities').delete().eq('id', id).eq('user_id', user.id).select('id')
+    if (!error && rows?.length) {
       setActivities(prev => prev.filter(a => a.id !== id))
       toast('Deleted', 'inf')
     } else {
