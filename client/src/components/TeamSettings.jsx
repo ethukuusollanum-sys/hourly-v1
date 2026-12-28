@@ -206,6 +206,7 @@ export default function TeamSettings({ profile, onUpdate, team, setTeam, markDir
                   Leave
                 </button>
               </div>
+              {t.join_code && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '11.5px', color: 'var(--tx3)' }}>Join code</span>
                 <code style={{
@@ -223,9 +224,11 @@ export default function TeamSettings({ profile, onUpdate, team, setTeam, markDir
                   </button>
                 )}
               </div>
+              )}
               <div style={{ fontSize: '11.5px', color: 'var(--tx3)' }}>
-                Anyone with this code can join and see members' logs.
-                {t.role === 'owner' ? ' Regenerate it if it leaks.' : ''}
+                {t.join_code
+                  ? <>Anyone with this code can join and see members' logs.{t.role === 'owner' ? ' Regenerate it if it leaks.' : ''}</>
+                  : 'Only the team owner can see and share the join code.'}
               </div>
             </div>
           ))}
@@ -246,8 +249,8 @@ export default function TeamSettings({ profile, onUpdate, team, setTeam, markDir
           <div className="fd">
             <label htmlFor="team-join-code">Join with a code</label>
             <div style={{ display: 'flex', gap: 8 }}>
-              <input id="team-join-code" type="text" maxLength={12}
-                placeholder="XXXX-XXXX" autoComplete="off" autoCapitalize="characters"
+              <input id="team-join-code" type="text" maxLength={11}
+                placeholder="XXXXX-XXXXX" autoComplete="off" autoCapitalize="characters"
                 value={joinCode} onChange={e => setJoinCode(e.target.value)}
                 style={{ flex: 1, fontFamily: 'var(--mo)', letterSpacing: '1px' }} />
               <button type="button" className="btn bp" disabled={busy || !joinCode.trim()}

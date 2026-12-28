@@ -110,6 +110,10 @@ export default function CropModal({ profile, onUpdate }) {
       toast('Upload failed: could not read cropped photo', 'er')
       return
     }
+    if (blob.size > 2 * 1024 * 1024) {
+      toast('Photo is too large (max 2 MB). Try a smaller image.', 'er')
+      return
+    }
     setOpen(false)
     toast('Uploading photo…', 'inf')
     try {

@@ -620,3 +620,62 @@ export function reportDaySummary(settings, date, dayActivities = [], categories 
     lateStart: schedule.isWorkingDay && schedule.lateStart,
   }
 }
+
+// ── Backend-audit helpers ─────────────────────────────────────────────
+// Field limits mirrored by DB constraints in supabase/schema.sql §11.
+// Validate client-side so users get a clear message instead of a raw
+// Postgres constraint error.
+export const LIMITS = {
+  activityName: 200,
+  activityNotes: 2000,
+  category: 80,
+  profileName: 100,
+  role: 60,
+  avatarBytes: 2 * 1024 * 1024,
+}
+
+export function validateActivityFields({ name, notes, category }) {
+  if (!String(name || '').trim()) return 'Activity name is required'
+  if (String(name).trim().length > LIMITS.activityName) return `Task name is too long (max ${LIMITS.activityName} characters)`
+  if (String(notes || '').length > LIMITS.activityNotes) return `Notes are too long (max ${LIMITS.activityNotes} characters)`
+  if (String(category || '').length > LIMITS.category) return 'Category is invalid'
+  return null
+}
+
+// Settings are one JSONB blob written whole by several screens. To stop
+// a stale tab/screen clobbering newer keys (e.g. Settings save wiping a
+// day override made on another device), compute only the keys that
+// actually changed vs the profile the screen was based on, then apply
+// just those onto the freshest settings fetched at save time.
+export function settingsPatch(base, next) {
+  const b = base && typeof base === 'object' ? base : {}
+  const n = next && typeof next === 'object' ? next : {}
+  const patch = {}
+  for (const key of Object.keys(n)) {
+    if (JSON.stringify(b[key]) !== JSON.stringify(n[key])) patch[key] = n[key]
+  }
+  return patch
+}
+
+export function applySettingsPatch(latest, patch) {
+  const l = latest && typeof latest === 'object' ? latest : {}
+  return { ...l, ...(patch || {}) }
+}
+
+// Map raw PostgREST/Postgres errors to safe user messages. Raw DB
+// messages leak schema/constraint names and confuse users.
+export function friendlyDbError(err, fallback = 'Something went wrong. Check your connection and try again.') {
+  if (!err) return fallback
+  if (err.code === '23505') return 'That already exists — it may have been saved by another tab or device.'
+  if (err.code === '23514') return 'Some values are out of range. Check the form and try again.'
+  if (err.code === '42501' || err.code === 'PGRST301') return 'You do not have permission to do that.'
+  if (err.code === 'PGRST116') return 'That item no longer exists — refresh and try again.'
+  const msg = String(err.message || '')
+  if (/failed to fetch|network/i.test(msg)) return 'Network error — check your connection and try again.'
+  if (/too many/i.test(msg)) return msg
+  if (/invalid join code/i.test(msg)) return 'Invalid join code. Check it and try again.'
+  if (/only the team owner/i.test(msg)) return msg
+  if (/team name must/i.test(msg)) return msg
+  if (/not a member/i.test(msg)) return msg
+  return fallback
+}

@@ -22,8 +22,9 @@ Production: https://hourly-tracker-v1.vercel.app (Vercel, deploys from
 │       └── pages/       # Dashboard, Daily Logs, Team, Weekly, Settings
 ├── api/health.js      # Vercel serverless health endpoint (/api/health)
 ├── supabase/schema.sql  # Tables, RLS policies, storage bucket, constraints
-├── server/            # LEGACY Express/Anthropic proxy — not deployed, not
-│                      # used by the client. Kept for reference only.
+├── server/            # LEGACY Express/Anthropic proxy — NEUTRALIZED stub,
+│                      # not deployed, not used. Delete this folder.
+├── backend-qa/        # Backend audit (2026-12-28): DB/RLS/API/security
 └── qa-reports/        # QA analysis, test cases, bug/security/perf audits
 ```
 
@@ -85,7 +86,8 @@ There is no separate server deployment.
 ## Teams & join codes
 
 Team access is membership-based: `teams` + `team_members` tables, RLS
-co-membership checks, and 8-character join codes (Settings → Team:
+co-membership checks, and 10-character join codes (legacy 8-char codes
+still work; guessing is throttled to 10 failed attempts/hour/user) (Settings → Team:
 create a team, share its code, join with a code, leave; owners can
 regenerate the code). The team **name** alone grants nothing —
 `settings.team` is display-only.
@@ -99,6 +101,15 @@ regenerate the code). The team **name** alone grants nothing —
    (create/join/leave, and that changing `settings.team` grants nothing).
 
 Fresh installs just run `schema.sql` once, as in Quick start above.
+
+**Backend-hardening rollout (§11 of schema.sql, 2026-12-28):** same
+order — deploy the client first (dual-mode RPC-first with fallbacks),
+then re-run `schema.sql`. After it runs, co-members cannot read
+`profiles.settings`/`categories` or `teams.join_code` via the API,
+direct writes to `teams` are revoked, duplicate break rows are
+de-duplicated and prevented, and join-code guessing is throttled.
+See `backend-qa/PRODUCTION-READINESS-REPORT.md` for the owner checklist
+(incl. Supabase dashboard settings SQL cannot change).
 
 ## Tech stack
 

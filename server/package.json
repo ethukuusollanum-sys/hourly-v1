@@ -1,18 +1,11 @@
 {
-  "name": "hourly-tracker-server",
+  "name": "hourly-tracker-server-legacy",
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "description": "LEGACY dead code, neutralized. Not deployed, not used by the client. Delete this folder.",
   "scripts": {
-    "dev": "node --watch index.js",
+    "dev": "node index.js",
     "start": "node index.js"
-  },
-  "dependencies": {
-    "@anthropic-ai/sdk": "^0.24.0",
-    "@supabase/supabase-js": "^2.43.1",
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.5",
-    "express": "^4.19.2",
-    "exceljs": "^4.4.0"
   }
 }

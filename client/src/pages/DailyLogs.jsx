@@ -96,8 +96,8 @@ export default function DailyLogs({ profile }) {
   async function delActivity(id, name) {
     const confirmed = await window.__confirm(`Delete "${name}"?`, 'Delete Activity')
     if (!confirmed) return
-    const { error } = await supabase.from('activities').delete().eq('id', id)
-    if (!error) {
+    const { data: rows, error } = await supabase.from('activities').delete().eq('id', id).eq('user_id', profile.id).select('id')
+    if (!error && rows?.length) {
       setActivities(prev => prev.filter(a => a.id !== id))
       toast('Deleted', 'inf')
     } else {
