@@ -2,10 +2,10 @@ import { useState, useMemo, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
-import { getSlots, getBreakSlots, getToday, localDateString, isBreakActivity, getDaySchedule, DAYS, H, M, esc, timeToMin, weekStart as wsFn, durationMins, fmt12, fmtSlot12 } from '../lib/helpers'
+import { getSlots, getBreakSlots, getToday, localDateString, isBreakActivity, getDaySchedule, DAYS, H, M, esc, timeToMin, weekStart as wsFn, durationMins, fmt12, fmtSlot12, reportDaySummary, categoryName } from '../lib/helpers'
 import SummaryCard from '../components/SummaryCard'
 import CatIcon from '../components/CatIcon'
-import { Download, ChevronLeft, ChevronRight, Share2, Calendar, ListChecks, ArrowRight, ChevronDown } from 'lucide-react'
+import { Download, ChevronLeft, ChevronRight, Share2, Calendar, ListChecks, ArrowRight, ChevronDown, Briefcase, Sun, Palmtree, CalendarOff } from 'lucide-react'
 
 export default function WeeklyReport({ profile }) {
   const { myActivities: activities, loading } = useActivities()
@@ -55,12 +55,29 @@ export default function WeeklyReport({ profile }) {
       getDaySchedule(settings, d).isWorkingDay),
   [weekRange, workingDays, settings?.dayOverrides])
 
+  // Per-day report numbers for all 7 days: day type + work/break, with
+  // scheduled breaks captured for past/today working days even if the
+  // app was never opened (future days get no synthesized break).
+  const daySummaries = useMemo(() => weekRange.map(d =>
+    reportDaySummary(settings, d, wa.filter(a => a.date === d), categories,
+      d <= getToday() ? undefined : [])),
+  [weekRange, wa, categories, settings?.dayOverrides, settings?.breakSlots, settings?.workingDays])
+  const summaryByDate = useMemo(
+    () => Object.fromEntries(daySummaries.map(s => [s.date, s])), [daySummaries])
+  const typeCounts = useMemo(() => ({
+    holiday: daySummaries.filter(s => s.type === 'holiday').length,
+    leave: daySummaries.filter(s => s.type === 'leave').length,
+    dayoff: daySummaries.filter(s => s.type === 'dayoff').length,
+  }), [daySummaries])
+  const hasReportableWeek = wa.length > 0 ||
+    daySummaries.some(s => !s.isWorkingDay || s.breakMins > 0)
+
   const scheduledBreakInfo = useMemo(() => {
     // Per-date effective schedule: skipped/edited breaks and leave/holiday
     // days contribute their real scheduled minutes, not the usual day's.
     let totalMins = 0
     let maxBreak = 0
-    for (const d of workingDaysInWeek) {
+    for (const d of workingDaysInWeek.filter(x => x <= getToday())) {
       const sched = getDaySchedule(settings, d)
       const data = getBreakSlots({ breakSlots: sched.breakSlots }, getSlots(sched.workStart, sched.workEnd))
       totalMins += data.reduce((s, b) => s + (b.duration || 0), 0)
@@ -72,9 +89,9 @@ export default function WeeklyReport({ profile }) {
   }, [breakConfigs, workingDaysInWeek, settings?.dayOverrides])
 
   const stats = useMemo(() => {
-    // Breaks are counted from logged rows only. Scheduled breaks are already
-    // materialised as is_break rows by useBreakSync, so adding the schedule
-    // again would double-count them and inflate empty/future weeks.
+    // Breaks = logged rows + scheduled break time not already covered
+    // (reportDaySummary), so days the app was never opened still capture
+    // break time without double-counting materialised is_break rows.
     const loggedWork = wa.filter(a => !isBreakActivity(a, categories))
       .reduce((s, a) => s + durationMins(a), 0)
     const loggedBreaks = wa.filter(a => isBreakActivity(a, categories) && getDaySchedule(settings, a.date).isWorkingDay)
@@ -84,17 +101,19 @@ export default function WeeklyReport({ profile }) {
     const workingDayCount = workingDaysInWeek.length
     const schedMins = scheduledBreakInfo.totalMins
 
-    const totalBreaks = loggedBreaks
+    const synthBreakMins = daySummaries.reduce((s, d) => s + d.scheduledBreakMins, 0)
+    const synthBreakSessions = daySummaries.reduce((s, d) => s + d.scheduledBreakRows, 0)
+    const totalBreaks = loggedBreaks + synthBreakMins
     const totalTracked = loggedWork + totalBreaks
     const focusScore = totalTracked > 0 ? Math.round((loggedWork / totalTracked) * 100) : 0
 
     const workSessions = wa.filter(a => !isBreakActivity(a, categories)).length
-    const breakSessions = loggedBreakSessions
+    const breakSessions = loggedBreakSessions + synthBreakSessions
     const activeDays = workingDaysInWeek.filter(d => wa.some(a => a.date === d && !a.is_break)).length
 
-    const dayMins = workingDaysInWeek.map(d =>
-      wa.filter(a => a.date === d).reduce((s, a) => s + durationMins(a), 0)
-    )
+    const dayWorkMins = workingDaysInWeek.map(d => summaryByDate[d]?.workMins || 0)
+    const dayBreakMins = workingDaysInWeek.map(d => summaryByDate[d]?.breakMins || 0)
+    const dayMins = dayWorkMins.map((w, i) => w + dayBreakMins[i])
     const maxDay = Math.max(...dayMins, 0)
     const positiveDayMins = dayMins.filter(x => x > 0)
     const minDay = positiveDayMins.length ? Math.min(...positiveDayMins) : 0
@@ -121,9 +140,9 @@ export default function WeeklyReport({ profile }) {
       workSessions, breakSessions, activeDays, focusScore,
       maxDay, minDay, maxDayIdx, minDayIdx, longestWork, longestBreak,
       mostFreq: mostFreq || null, dayMins,
-      schedMins, loggedBreaks, workingDayCount, offDays,
+      schedMins, loggedBreaks, synthBreakMins, workingDayCount, offDays, dayWorkMins, dayBreakMins,
     }
-  }, [wa, categories, weekRange, scheduledBreakInfo, workingDaysInWeek, settings?.dayOverrides])
+  }, [wa, categories, weekRange, scheduledBreakInfo, workingDaysInWeek, daySummaries, summaryByDate, settings?.dayOverrides])
 
   function goWeek(offset) {
     setWeekOffset(offset)
@@ -138,8 +157,10 @@ export default function WeeklyReport({ profile }) {
       if (a.is_break && !getDaySchedule(settings, a.date).isWorkingDay) return
       m[a.category] = (m[a.category] || 0) + durationMins(a)
     })
+    const synth = daySummaries.reduce((s, d) => s + d.scheduledBreakMins, 0)
+    if (synth > 0) m.Break = (m.Break || 0) + synth
     return m
-  }, [wa, scheduledBreakInfo, workingDaysInWeek])
+  }, [wa, daySummaries, settings?.dayOverrides])
 
   const slots = [...new Set([
     ...getSlots(workStart, workEnd),
@@ -147,11 +168,12 @@ export default function WeeklyReport({ profile }) {
   ])].sort((a, b) => timeToMin(a.split(' - ')[0]) - timeToMin(b.split(' - ')[0]))
 
   function getCat(id) {
-    return categories.find(c => c.id === id) || { id, name: id, icon: 'star', color: '#3b82f6' }
+    return categories.find(c => c.id === id) || { id, name: categoryName(categories, id), icon: 'star', color: '#3b82f6' }
   }
 
   async function handleShare() {
-    const text = `Weekly Report (${weekLabel})\nWork: ${H(stats.work)}h ${M(stats.work)}m | Break: ${H(stats.breaks)}h ${M(stats.breaks)}m\nFocus Score: ${stats.focusScore}% | Activities: ${wa.length}\nLogged by Hourly Tracker`
+    const typeText = [typeCounts.holiday && `Holiday: ${typeCounts.holiday}`, typeCounts.leave && `Leave: ${typeCounts.leave}`, typeCounts.dayoff && `Day off: ${typeCounts.dayoff}`].filter(Boolean).join(' | ')
+    const text = `Weekly Report (${weekLabel})${typeText ? `\n${typeText}` : ''}\nWork: ${H(stats.work)}h ${M(stats.work)}m | Break: ${H(stats.breaks)}h ${M(stats.breaks)}m\nFocus Score: ${stats.focusScore}% | Activities: ${wa.length}\nLogged by Hourly Tracker`
     if (navigator.share) {
       try {
         await navigator.share({ title: 'Weekly Report', text })
@@ -222,7 +244,7 @@ export default function WeeklyReport({ profile }) {
         <div className="sg m4" role="status" aria-label="Loading weekly report">
           {[1, 2, 3, 4].map(i => <div key={i} className="skel skel-card" aria-hidden="true" />)}
         </div>
-      ) : wa.length === 0 ? (
+      ) : !hasReportableWeek ? (
         <div className="card m4 empty-state">
           <div className="empty-state-title">No logs this week</div>
           <div className="empty-state-text">Log an hour on the Dashboard and your weekly report will appear here.</div>
@@ -233,7 +255,7 @@ export default function WeeklyReport({ profile }) {
         <div className="sc scb">
           <div className="sl2">Total Logged</div>
           <div className="sv">{H(stats.total)}<span>h</span>{M(stats.total)}<span>m</span></div>
-          <div className="su2">{H(stats.work)}h {M(stats.work)}m work · {H(stats.breaks)}h {M(stats.breaks)}m break</div>
+          <div className="su2">{H(stats.work)}h {M(stats.work)}m work · {H(stats.breaks)}h {M(stats.breaks)}m break{stats.synthBreakMins > 0 ? ' (incl. scheduled)' : ''}</div>
         </div>
         <div className="sc scg">
           <div className="sl2">Focus Score</div>
@@ -252,8 +274,110 @@ export default function WeeklyReport({ profile }) {
         </div>
       </div>
 
+
+      {wa.length === 0 && (
+        <div className="card m4" style={{ padding: '12px 18px', fontSize: 12.5, color: 'var(--tx2)' }}>
+          No work logged this week — showing day types and scheduled breaks.
+        </div>
+      )}
+
+      <div className="card m4">
+        <div className="ch"><div className="ct">Week at a Glance</div>
+          <div className="cs">{stats.workingDayCount} working{typeCounts.holiday ? ` · ${typeCounts.holiday} holiday` : ''}{typeCounts.leave ? ` · ${typeCounts.leave} leave` : ''}{typeCounts.dayoff ? ` · ${typeCounts.dayoff} day off` : ''}</div>
+        </div>
+        <div style={{ padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}
+            role="img" aria-label={`Day types: ${daySummaries.map(s => `${DAYS[new Date(s.date + 'T12:00:00').getDay()]} ${s.label}`).join(', ')}`}>
+            {daySummaries.map(s => {
+              const d = new Date(s.date + 'T12:00:00')
+              const meta = {
+                work: { icon: Briefcase, color: 'var(--ac)', short: 'Work' },
+                holiday: { icon: Sun, color: 'var(--or)', short: 'Holiday' },
+                leave: { icon: Palmtree, color: 'var(--pu)', short: 'Leave' },
+                dayoff: { icon: CalendarOff, color: 'var(--tx3)', short: 'Day off' },
+              }[s.type]
+              const Icon = meta.icon
+              const total = s.workMins + s.breakMins
+              const isT = s.date === getToday()
+              return (
+                <div key={s.date} title={`${s.date} — ${s.label}${s.isWorkingDay ? ` · Work ${H(s.workMins)}h ${M(s.workMins)}m · Break ${H(s.breakMins)}h ${M(s.breakMins)}m` : ''}`}
+                  style={{
+                    textAlign: 'center', padding: '8px 2px', borderRadius: 10,
+                    background: 'var(--sf2)', minWidth: 0,
+                    outline: isT ? '2px solid var(--ac)' : '1px solid var(--bd)',
+                  }}>
+                  <div style={{ fontSize: 10.5, fontWeight: 700, color: isT ? 'var(--ac)' : 'var(--tx2)' }}>{DAYS[d.getDay()]}</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--tx)', fontFamily: 'var(--mo)' }}>{d.getDate()}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3, fontSize: 9.5, fontWeight: 600, color: meta.color, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                    <Icon size={10} aria-hidden="true" /> {meta.short}
+                  </div>
+                  <div style={{ fontSize: 10, fontFamily: 'var(--mo)', color: 'var(--tx2)', marginTop: 2 }}>
+                    {total > 0 ? `${H(total)}h${M(total) ? String(M(total)).padStart(2, '0') : ''}` : '—'}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center' }}>
+            {(() => {
+              const entries = Object.entries(catMap).sort((a, b) => b[1] - a[1])
+              let acc = 0
+              const stops = entries.map(([cat, min]) => {
+                const from = stats.total > 0 ? (acc / stats.total) * 100 : 0
+                acc += min
+                const to = stats.total > 0 ? (acc / stats.total) * 100 : 0
+                return `${getCat(cat).color} ${from}% ${to}%`
+              }).join(', ')
+              return (<>
+                <div role="img"
+                  aria-label={`Category share: ${entries.map(([cat, min]) => `${categoryName(categories, cat)} ${stats.total > 0 ? Math.round((min / stats.total) * 100) : 0}%`).join(', ') || 'no data'}`}
+                  style={{
+                    width: 96, height: 96, borderRadius: '50%', flexShrink: 0,
+                    background: stats.total > 0 ? `conic-gradient(${stops})` : 'var(--bd)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  }}>
+                  <div style={{
+                    width: 62, height: 62, borderRadius: '50%', background: 'var(--sf)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column',
+                  }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--tx)', fontFamily: 'var(--mo)' }}>{H(stats.total)}h{M(stats.total) ? String(M(stats.total)).padStart(2, '0') : ''}</span>
+                    <span style={{ fontSize: 9, color: 'var(--tx3)' }}>tracked</span>
+                  </div>
+                </div>
+                <div style={{ flex: 1, minWidth: 160, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  {entries.length ? entries.map(([cat, min]) => (
+                    <div key={cat} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12 }}>
+                      <span style={{ width: 9, height: 9, borderRadius: 3, background: getCat(cat).color, flexShrink: 0 }} aria-hidden="true" />
+                      <span style={{ flex: 1, color: 'var(--tx)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{categoryName(categories, cat)}</span>
+                      <span style={{ fontFamily: 'var(--mo)', color: 'var(--tx2)' }}>
+                        {H(min)}h {M(min)}m · {stats.total > 0 ? Math.round((min / stats.total) * 100) : 0}%
+                      </span>
+                    </div>
+                  )) : <div style={{ fontSize: 12.5, color: 'var(--tx3)' }}>No category data yet</div>}
+                </div>
+              </>)
+            })()}
+          </div>
+
+          <div>
+            <div role="img" aria-label={`Work ${stats.focusScore}%, break ${100 - stats.focusScore}%`}
+              style={{ display: 'flex', height: 16, borderRadius: 8, overflow: 'hidden', background: 'var(--bd)' }}>
+              {stats.total > 0 && (<>
+                <div style={{ width: `${stats.focusScore}%`, background: 'var(--ac)' }} />
+                <div style={{ width: `${100 - stats.focusScore}%`, background: 'var(--or)' }} />
+              </>)}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontFamily: 'var(--mo)', marginTop: 6 }}>
+              <span style={{ color: 'var(--tx2)' }}>Work {H(stats.work)}h {M(stats.work)}m · {stats.focusScore}%</span>
+              <span style={{ color: 'var(--tx2)' }}>Break {H(stats.breaks)}h {M(stats.breaks)}m · {stats.total > 0 ? 100 - stats.focusScore : 0}%{stats.synthBreakMins > 0 ? ' (incl. scheduled)' : ''}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
         <div className="card m4">
-          <div className="ch"><div className="ct">Daily Hours</div></div>
+          <div className="ch"><div className="ct">Daily Hours</div><div className="cs">work + break</div></div>
           <div style={{ padding: '16px 18px' }} aria-label={`Bar chart: Daily hours for ${workingDayLabels.join(', ')}`}>
             <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 80 }}>
               {workingDaysInWeek.map((d, i) => {
@@ -264,11 +388,18 @@ export default function WeeklyReport({ profile }) {
                     <div style={{ fontSize: 10.5, fontFamily: 'var(--mo)', color: 'var(--tx2)', whiteSpace: 'nowrap' }}>
                       {stats.dayMins[i] > 0 ? `${H(stats.dayMins[i])}h${M(stats.dayMins[i]) ? String(M(stats.dayMins[i])).padStart(2, '0') : ''}` : '0'}
                     </div>
-                    <div style={{
-                      width: '100%', background: isT ? 'var(--ac)' : 'var(--bd2)',
-                      borderRadius: '4px 4px 0 0', height: `${Math.max(3, pct)}%`,
-                      minHeight: 3, transition: 'height .5s ease',
-                    }} title={`${workingDayLabels[i]}: ${H(stats.dayMins[i])}h ${M(stats.dayMins[i])}m`} />
+                    <div role="img" aria-label={`${workingDayLabels[i]}: work ${H(stats.dayWorkMins[i])}h ${M(stats.dayWorkMins[i])}m, break ${H(stats.dayBreakMins[i])}h ${M(stats.dayBreakMins[i])}m`}
+                      style={{
+                        width: '100%', height: `${Math.max(3, pct)}%`, minHeight: 3,
+                        display: 'flex', flexDirection: 'column', justifyContent: 'flex-end',
+                        borderRadius: '4px 4px 0 0', overflow: 'hidden', transition: 'height .5s ease',
+                        background: 'var(--bd)',
+                      }} title={`${workingDayLabels[i]}: Work ${H(stats.dayWorkMins[i])}h ${M(stats.dayWorkMins[i])}m · Break ${H(stats.dayBreakMins[i])}h ${M(stats.dayBreakMins[i])}m`}>
+                      {stats.dayBreakMins[i] > 0 && (
+                        <div style={{ height: `${(stats.dayBreakMins[i] / Math.max(1, stats.dayMins[i])) * 100}%`, background: 'var(--or)', flexShrink: 0 }} />
+                      )}
+                      <div style={{ flex: 1, background: isT ? 'var(--ac)' : 'var(--bd2)' }} />
+                    </div>
                     <div style={{
                       fontSize: 10.5, color: isT ? 'var(--ac)' : 'var(--tx3)',
                       fontWeight: isT ? 700 : 400,
@@ -277,11 +408,17 @@ export default function WeeklyReport({ profile }) {
                 )
               })}
             </div>
-            <div style={{ marginTop: 10, fontSize: 11, color: 'var(--tx2)', fontFamily: 'var(--mo)', textAlign: 'center' }}>
+            <div style={{ display: 'flex', gap: 14, justifyContent: 'center', fontSize: 11, color: 'var(--tx2)', marginTop: 8 }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 8, height: 8, borderRadius: 2, background: 'var(--ac)' }} /> Work</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 8, height: 8, borderRadius: 2, background: 'var(--or)' }} /> Break{stats.synthBreakMins > 0 ? ' (incl. scheduled)' : ''}</span>
+            </div>
+            <div style={{ marginTop: 8, fontSize: 11, color: 'var(--tx2)', fontFamily: 'var(--mo)', textAlign: 'center' }}>
               {workingDaysInWeek.map((d, i) => `${workingDayLabels[i]} ${H(stats.dayMins[i])}h${M(stats.dayMins[i]) ? String(M(stats.dayMins[i])).padStart(2, '0') + 'm' : ''}`).join(' · ')}
             </div>
           </div>
         </div>
+
+      {wa.length > 0 && <SummaryCard profile={profile} weekRange={{ start: weekRange[0], end: weekRange[6] }} />}
 
       <button type="button" className="details-toggle" aria-expanded={showDetail}
         onClick={() => setShowDetail(v => !v)} style={{ marginBottom: 12 }}>
@@ -360,6 +497,14 @@ export default function WeeklyReport({ profile }) {
             <div style={{ fontFamily: 'var(--mo)', fontSize: 13, color: 'var(--tx)' }}>{H(stats.loggedBreaks)}h {M(stats.loggedBreaks)}m</div>
           </div>
           <div className="cat-row">
+            <div style={{ flex: 1, fontSize: 12, color: 'var(--tx2)' }}>Break Captured From Schedule</div>
+            <div style={{ fontFamily: 'var(--mo)', fontSize: 13, color: 'var(--tx)' }}>{H(stats.synthBreakMins)}h {M(stats.synthBreakMins)}m</div>
+          </div>
+          <div className="cat-row">
+            <div style={{ flex: 1, fontSize: 12, color: 'var(--tx2)' }}>Total Break Time</div>
+            <div style={{ fontFamily: 'var(--mo)', fontSize: 13, color: 'var(--or)', fontWeight: 600 }}>{H(stats.breaks)}h {M(stats.breaks)}m</div>
+          </div>
+          <div className="cat-row">
             <div style={{ flex: 1, fontSize: 12, color: 'var(--tx2)' }}>Longest Work Session</div>
             <div style={{ fontFamily: 'var(--mo)', fontSize: 13, color: 'var(--tx)' }}>{H(stats.longestWork)}h {M(stats.longestWork)}m</div>
           </div>
@@ -387,7 +532,7 @@ export default function WeeklyReport({ profile }) {
             return (
               <div key={cat}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
-                  <span style={{ color: 'var(--tx)', fontWeight: 600 }}><CatIcon icon={c.icon} size={12} /> {cat}</span>
+                  <span style={{ color: 'var(--tx)', fontWeight: 600 }}><CatIcon icon={c.icon} size={12} /> {c.name}</span>
                   <span style={{ fontFamily: 'var(--mo)', color: 'var(--tx2)' }}>
                     {H(min)}h {M(min)}m · {stats.total > 0 ? Math.round((min / stats.total) * 100) : 0}%
                   </span>
@@ -501,7 +646,6 @@ export default function WeeklyReport({ profile }) {
 
       </>)}
 
-      {wa.length > 0 && <SummaryCard profile={profile} weekRange={{ start: weekRange[0], end: weekRange[6] }} />}
     </div>
   )
 }

@@ -5,7 +5,8 @@ import {
   isBreakActivity, parseSlot, getSlotDuration, getSlotSegments,
   hasOverlapWithBreaks, getSuggestedWorkStart, calculateRemainingTime,
   getDaySchedule, durationMins, esc, hexToRgba,
-  THEMES, accessibleAccent, contrastRatio, fmt12, fmtSlot12,
+  THEMES, accessibleAccent, contrastRatio, fmt12, fmtSlot12, categoryName,
+  dayTypeLabel, enumerateDates, reportBreakRows, reportDaySummary,
 } from '../src/lib/helpers.js'
 
 test('getSlots: on-hour start, partial first/last, invalid range', () => {
@@ -216,4 +217,96 @@ test('fmtSlot12 formats slot ranges for display and reports', () => {
   assert.equal(fmtSlot12('12:00 - 13:00'), '12:00 PM – 1:00 PM')
   assert.equal(fmtSlot12('17:00 - 18:00'), '5:00 PM – 6:00 PM')
   assert.equal(fmtSlot12(''), '')
+})
+
+test('dayTypeLabel + enumerateDates', () => {
+  assert.equal(dayTypeLabel('work'), 'Working day')
+  assert.equal(dayTypeLabel('holiday'), 'Holiday')
+  assert.equal(dayTypeLabel('leave'), 'Leave')
+  assert.equal(dayTypeLabel('dayoff'), 'Day off')
+  assert.equal(dayTypeLabel('bogus'), 'Working day')
+  assert.deepEqual(enumerateDates('2026-12-28', '2026-12-30'),
+    ['2026-12-28', '2026-12-29', '2026-12-30'])
+  assert.deepEqual(enumerateDates('2026-12-28', '2026-12-28'), ['2026-12-28'])
+  assert.deepEqual(enumerateDates('2026-12-30', '2026-12-28'), [])
+  assert.deepEqual(enumerateDates('bad', '2026-12-28'), [])
+  assert.deepEqual(enumerateDates('2026-02-30', '2026-03-01'), [])
+  assert.deepEqual(enumerateDates('2000-01-01', '2099-12-31'), []) // over cap
+  assert.equal(enumerateDates('2026-01-01', '2026-12-31').length, 365)
+})
+
+const REPORT_SETTINGS = {
+  workStart: '08:30', workEnd: '17:30',
+  breakSlots: [{ start: '13:00', end: '13:30' }],
+  workingDays: [1, 2, 3, 4, 5, 6],
+  dayOverrides: {
+    '2026-12-29': { type: 'leave' },
+    '2026-12-30': { type: 'holiday' },
+    '2026-12-31': { breakSlots: [] }, // worked through break
+    '2027-01-02': { breakSlots: [{ start: '13:15', end: '13:45' }] }, // edited break
+  },
+}
+
+test('reportBreakRows: past working day with no rows captures scheduled break', () => {
+  assert.deepEqual(reportBreakRows(REPORT_SETTINGS, '2026-12-28', []),
+    [{ start: '13:00', end: '13:30', duration: 30, label: 'Scheduled break' }])
+})
+
+test('reportBreakRows: holiday/leave/day-off/worked-through give no break rows', () => {
+  assert.deepEqual(reportBreakRows(REPORT_SETTINGS, '2026-12-30', []), []) // holiday
+  assert.deepEqual(reportBreakRows(REPORT_SETTINGS, '2026-12-29', []), []) // leave
+  assert.deepEqual(reportBreakRows(REPORT_SETTINGS, '2026-12-27', []), []) // Sunday day off
+  assert.deepEqual(reportBreakRows(REPORT_SETTINGS, '2026-12-31', []), []) // break skipped
+})
+
+test('reportBreakRows: logged break rows are not double-counted', () => {
+  const materialised = [{ name: 'Break', category: 'Break', is_break: true, duration: 30, slot: '13:00 - 14:00' }]
+  assert.deepEqual(reportBreakRows(REPORT_SETTINGS, '2026-12-28', materialised), [])
+  // Edited break 1:15–1:45 materialised as slot 1–2 PM / 30m also fully covers.
+  assert.deepEqual(reportBreakRows(REPORT_SETTINGS, '2027-01-02', materialised), [])
+  const manual = [{ name: 'Lunch', category: 'Break', duration: 15, work_start: '13:00', slot: '13:00 - 14:00' }]
+  assert.deepEqual(reportBreakRows(REPORT_SETTINGS, '2026-12-28', manual),
+    [{ start: '13:15', end: '13:30', duration: 15, label: 'Scheduled break' }])
+})
+
+test('reportBreakRows: work overlapping the break window reduces it', () => {
+  const worked = [{ name: 'Deploy', category: 'Work', duration: 30, work_start: '13:00', slot: '13:00 - 14:00' }]
+  assert.deepEqual(reportBreakRows(REPORT_SETTINGS, '2026-12-28', worked), [])
+  const partial = [{ name: 'Call', category: 'Meeting', duration: 10, work_start: '13:10', slot: '13:00 - 14:00' }]
+  assert.deepEqual(reportBreakRows(REPORT_SETTINGS, '2026-12-28', partial), [
+    { start: '13:00', end: '13:10', duration: 10, label: 'Scheduled break' },
+    { start: '13:20', end: '13:30', duration: 10, label: 'Scheduled break' },
+  ])
+})
+
+test('reportDaySummary: types, work/break totals, overtime, late start', () => {
+  const acts = [
+    { name: 'ERP screens', category: 'Work', duration: 120, work_start: '09:00', slot: '09:00 - 10:00' },
+    { name: 'Standup', category: 'Meeting', duration: 30, work_start: '11:00', slot: '11:00 - 12:00' },
+  ]
+  const mon = reportDaySummary(REPORT_SETTINGS, '2026-12-28', acts)
+  assert.equal(mon.type, 'work'); assert.equal(mon.label, 'Working day')
+  assert.equal(mon.workMins, 150); assert.equal(mon.breakMins, 30)
+  assert.equal(mon.scheduledBreakMins, 30); assert.equal(mon.activityCount, 2)
+
+  const hol = reportDaySummary(REPORT_SETTINGS, '2026-12-30', [])
+  assert.equal(hol.type, 'holiday'); assert.equal(hol.label, 'Holiday')
+  assert.equal(hol.workMins, 0); assert.equal(hol.breakMins, 0)
+  assert.equal(reportDaySummary(REPORT_SETTINGS, '2026-12-29', []).label, 'Leave')
+  assert.equal(reportDaySummary(REPORT_SETTINGS, '2026-12-27', []).label, 'Day off')
+
+  const ot = { ...REPORT_SETTINGS, dayOverrides: { '2026-12-28': { workStart: '09:00', workEnd: '19:30' } } }
+  const s = reportDaySummary(ot, '2026-12-28', [])
+  assert.equal(s.overtimeMins, 120); assert.equal(s.isOvertime, true); assert.equal(s.lateStart, true)
+  // Precomputed override (future dates) suppresses synthesis.
+  assert.equal(reportDaySummary(REPORT_SETTINGS, '2026-12-28', [], [], []).breakMins, 0)
+})
+
+test('categoryName resolves custom category ids to display names', () => {
+  const cats = [{ id: 'Work', name: 'Work' }, { id: 'login_1798391883217', name: 'Login' }]
+  assert.equal(categoryName(cats, 'login_1798391883217'), 'Login')
+  assert.equal(categoryName(cats, 'Work'), 'Work')
+  assert.equal(categoryName([], 'login_1798391883217'), 'Login')
+  assert.equal(categoryName([], 'Break'), 'Break')
+  assert.equal(categoryName(cats, ''), '')
 })

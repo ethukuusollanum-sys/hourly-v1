@@ -1,4 +1,4 @@
-import { localDateString, isBreakActivity, durationMins, getDaySchedule } from '../../helpers.js'
+import { localDateString, isBreakActivity, durationMins, getDaySchedule, categoryName } from '../../helpers.js'
 
 export default {
   name: 'local',
@@ -17,7 +17,7 @@ function fmt(val) {
 
 function getCategoryName(catId, categories) {
   const c = (Array.isArray(categories) ? categories : []).find(x => x.id === catId)
-  return c ? c.name : catId
+  return c ? c.name : categoryName(categories, catId)
 }
 
 function timeStr(min) {
