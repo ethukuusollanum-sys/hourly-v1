@@ -5,7 +5,7 @@ import {
   isBreakActivity, parseSlot, getSlotDuration, getSlotSegments,
   hasOverlapWithBreaks, getSuggestedWorkStart, calculateRemainingTime,
   getDaySchedule, durationMins, esc, hexToRgba,
-  THEMES, accessibleAccent, contrastRatio,
+  THEMES, accessibleAccent, contrastRatio, fmt12, fmtSlot12,
 } from '../src/lib/helpers.js'
 
 test('getSlots: on-hour start, partial first/last, invalid range', () => {
@@ -194,4 +194,26 @@ test('accessibleAccent: every theme accent reaches WCAG AA text contrast in both
     }
   }
   assert.equal(accessibleAccent('not-a-colour', 'light'), 'not-a-colour')
+})
+
+test('fmt12 converts 24h storage times to 12h AM/PM display', () => {
+  assert.equal(fmt12('00:00'), '12:00 AM')
+  assert.equal(fmt12('08:30'), '8:30 AM')
+  assert.equal(fmt12('12:00'), '12:00 PM')
+  assert.equal(fmt12('13:05'), '1:05 PM')
+  assert.equal(fmt12('18:00'), '6:00 PM')
+  assert.equal(fmt12('23:59'), '11:59 PM')
+  assert.equal(fmt12(0), '12:00 AM')
+  assert.equal(fmt12(13 * 60 + 30), '1:30 PM')
+  assert.equal(fmt12(24 * 60), '12:00 AM')
+  assert.equal(fmt12(''), '')
+  assert.equal(fmt12(null), '')
+  assert.equal(fmt12('bad'), 'bad')
+})
+
+test('fmtSlot12 formats slot ranges for display and reports', () => {
+  assert.equal(fmtSlot12('09:00 - 10:00'), '9:00 AM – 10:00 AM')
+  assert.equal(fmtSlot12('12:00 - 13:00'), '12:00 PM – 1:00 PM')
+  assert.equal(fmtSlot12('17:00 - 18:00'), '5:00 PM – 6:00 PM')
+  assert.equal(fmtSlot12(''), '')
 })

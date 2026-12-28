@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { X, Palmtree, CalendarOff, Briefcase, Sun } from 'lucide-react'
 import TimePicker from './TimePicker'
 import useDialogFocus from '../hooks/useDialogFocus'
-import { getDaySchedule, timeToMin, minToString, parseSlot } from '../lib/helpers'
+import { getDaySchedule, timeToMin, minToString, parseSlot, fmt12 } from '../lib/helpers'
 
 export const DAY_TYPES = [
   { id: 'work', label: 'Working day', icon: Briefcase },
@@ -138,7 +138,7 @@ export default function DayScheduleModal({ open, date, settings, dayLogs, onClos
         <div className="mh">
           <div>
             <h2 className="mt2">Adjust day</h2>
-            <div className="ms">{date} · usual {schedule.defaultStart}–{schedule.defaultEnd}</div>
+            <div className="ms">{date} · usual {fmt12(schedule.defaultStart)}–{fmt12(schedule.defaultEnd)}</div>
           </div>
           <button className="ib" onClick={onClose} style={{ width: 40, height: 40 }} aria-label="Close">
             <X size={15} />
@@ -211,12 +211,12 @@ export default function DayScheduleModal({ open, date, settings, dayLogs, onClos
               </div>
               {timeToMin(end) > timeToMin(schedule.defaultEnd) && (
                 <div style={{ fontSize: 12, color: 'var(--ac)' }}>
-                  Overtime: {timeToMin(end) - timeToMin(schedule.defaultEnd)}m beyond your usual {schedule.defaultEnd} finish.
+                  Overtime: {timeToMin(end) - timeToMin(schedule.defaultEnd)}m beyond your usual {fmt12(schedule.defaultEnd)} finish.
                 </div>
               )}
               {timeToMin(start) > timeToMin(schedule.defaultStart) && (
                 <div style={{ fontSize: 12, color: 'var(--tx2)' }}>
-                  Late start: arriving {start} instead of {schedule.defaultStart}.
+                  Late start: arriving {fmt12(start)} instead of {fmt12(schedule.defaultStart)}.
                 </div>
               )}
 

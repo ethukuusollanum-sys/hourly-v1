@@ -20,7 +20,7 @@ export default function useHourlyReminder(enabled) {
         if (lastRef.current === key) return
         lastRef.current = key
         const n = new Notification('Hourly Tracker', {
-          body: `What are you working on at ${String(now2.getHours()).padStart(2, '0')}:00?`,
+          body: `What are you working on at ${now2.getHours() % 12 || 12}:00 ${now2.getHours() >= 12 ? 'PM' : 'AM'}?`,
           icon: '/icons/icon-192.png',
         })
         n.onclick = () => { window.focus() }

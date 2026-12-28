@@ -3,7 +3,8 @@ import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
 import { supabase } from '../config/supabase'
 import { useAuth } from '../context/AuthContext'
-import { getToday, getSlotDuration, getSuggestedWorkStart, hasOverlapWithBreaks, parseSlot, timeToMin, minToString, getDaySchedule, getBreakSlots, durationMins } from '../lib/helpers'
+import { getToday, getSlotDuration, getSuggestedWorkStart, hasOverlapWithBreaks, parseSlot, timeToMin, getDaySchedule, getBreakSlots, durationMins, fmt12, fmtSlot12 } from '../lib/helpers'
+import TimePicker from './TimePicker'
 import { X, ChevronDown } from 'lucide-react'
 import CatIcon from './CatIcon'
 import useDialogFocus from '../hooks/useDialogFocus'
@@ -125,7 +126,7 @@ export default function ActivityModal({ profile }) {
   function validateOnBlur(field) {
     const errs = { ...blurErrors }
     if (field === 'workStart') {
-      if (workStart && !timeFormatValid) errs.workStart = 'Use HH:MM format (e.g. 09:30)'
+      if (workStart && !timeFormatValid) errs.workStart = 'Use a valid time (e.g. 9:30 AM)'
       else if (startAfterSlotEnd) errs.workStart = 'Start time is outside this slot'
       else if (overlapError) errs.workStart = overlapError
       else delete errs.workStart
@@ -320,7 +321,7 @@ export default function ActivityModal({ profile }) {
         <div className="mh">
           <div>
             <h2 className="mt2">{editId ? 'Edit Task' : 'Log Task'}</h2>
-            <div className="ms">{slotDate || '–'} · {slot || '–'}</div>
+            <div className="ms">{slotDate || '–'} · {slot ? fmtSlot12(slot) : '–'}</div>
           </div>
           <button className="ib" onClick={handleClose} aria-label="Close">
             <X size={15} />
@@ -434,22 +435,16 @@ export default function ActivityModal({ profile }) {
                 <div className="fd">
                   <label htmlFor="am-start">Start Time</label>
                   <div className="iw">
-                    <input
+                    <TimePicker
                       id="am-start"
-                      type="text"
-                      placeholder="HH:MM"
                       value={workStart}
-                      onChange={e => { setWorkStart(e.target.value); setIsDirty(true) }}
-                      onBlur={() => validateOnBlur('workStart')}
-                      onKeyDown={e => { if (e.key === 'Enter' && canSave) save() }}
-                      maxLength={5}
-                      aria-invalid={!!(blurErrors.workStart || overlapError || startAfterSlotEnd || (workStart && !timeFormatValid))}
+                      onChange={v => { setWorkStart(v); setIsDirty(true) }}
                     />
                   </div>
                   {blurErrors.workStart && <div className="errmsg" role="alert">{blurErrors.workStart}</div>}
                   {overlapError && !blurErrors.workStart && <div className="errmsg" role="alert">{overlapError}</div>}
                   {!blurErrors.workStart && startAfterSlotEnd && <div className="errmsg" role="alert">Start time is outside this slot</div>}
-                  {!blurErrors.workStart && workStart && !timeFormatValid && <div className="errmsg" role="alert">Use HH:MM format (e.g. 09:30)</div>}
+                  {!blurErrors.workStart && workStart && !timeFormatValid && <div className="errmsg" role="alert">Use a valid time (e.g. 9:30 AM)</div>}
                 </div>
                 <div className="fd">
                   <label htmlFor="am-end">End Time</label>
@@ -458,7 +453,7 @@ export default function ActivityModal({ profile }) {
                       id="am-end"
                       type="text"
                       placeholder="--:--"
-                      value={workStart && durNum > 0 ? minToString(workStartMin + durNum) : '–'}
+                      value={workStart && durNum > 0 ? fmt12(workStartMin + durNum) : '–'}
                       readOnly
                       disabled
                       style={{ opacity: 0.6, cursor: 'default' }}

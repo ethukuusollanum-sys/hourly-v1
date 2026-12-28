@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import { useActivities } from '../context/ActivitiesContext'
-import { DAYS, MONTHS, formatDate, getToday, localDateString, isBreakActivity, H, M, hexToRgba, esc, timeToMin, durationMins, getDaySchedule, getSlots, getBreakSlots, parseSlot } from '../lib/helpers'
+import { DAYS, MONTHS, formatDate, getToday, localDateString, isBreakActivity, H, M, hexToRgba, esc, timeToMin, durationMins, getDaySchedule, getSlots, getBreakSlots, parseSlot, fmt12 } from '../lib/helpers'
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
 import { supabase } from '../config/supabase'
 import { useToast } from '../context/ToastContext'
@@ -170,13 +170,12 @@ export default function DailyLogs({ profile }) {
                   padding: '9px 18px', borderBottom: '1px solid var(--bd)',
                 }}>
                   <div style={{
-                    width: 104, fontFamily: 'var(--mo)', fontVariantNumeric: 'tabular-nums', fontSize: 11,
+                    width: 148, fontFamily: 'var(--mo)', fontVariantNumeric: 'tabular-nums', fontSize: 11,
                     color: 'var(--tx2)', flexShrink: 0,
                   }}>{(() => {
                     const start = a.work_start || parseSlot(a.slot).start
                     const endMin = timeToMin(start) + durationMins(a)
-                    const end = `${String(Math.floor(endMin / 60) % 24).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`
-                    return `${start}–${end} · ${durationMins(a)}m`
+                    return `${fmt12(start)}–${fmt12(endMin)} · ${durationMins(a)}m`
                   })()}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--tx)', overflowWrap: 'anywhere' }}>

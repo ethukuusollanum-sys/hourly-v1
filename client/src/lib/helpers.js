@@ -375,6 +375,30 @@ export function minToString(min) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 
+// Display-only 12-hour format. Storage stays 24h "HH:MM" everywhere
+// (slots, settings, DB); only what the user reads goes through here.
+// Accepts "HH:MM" or minutes since midnight. Invalid input returns as-is.
+export function fmt12(input) {
+  let total
+  if (typeof input === 'number' && Number.isFinite(input)) total = input
+  else if (typeof input === 'string' && /^\d{1,2}:\d{2}$/.test(input.trim())) total = timeToMin(input.trim())
+  else return input ?? ''
+  total = ((Math.round(total) % 1440) + 1440) % 1440
+  const h24 = Math.floor(total / 60)
+  const m = total % 60
+  const ampm = h24 >= 12 ? 'PM' : 'AM'
+  const h12 = h24 % 12 || 12
+  return `${h12}:${String(m).padStart(2, '0')} ${ampm}`
+}
+
+// "09:00 - 10:00" -> "9:00 AM – 10:00 AM"
+export function fmtSlot12(slot) {
+  if (!slot || typeof slot !== 'string') return slot ?? ''
+  const { start, end } = parseSlot(slot)
+  if (!start || !end) return slot
+  return `${fmt12(start)} – ${fmt12(end)}`
+}
+
 export function calculateRemainingTime({ slotDuration, breaks, logs }) {
   const breakTotal = (breaks || []).reduce((sum, b) => sum + Math.max(0, b.duration || 0), 0)
   const logTotal = (logs || []).reduce((sum, l) => sum + Math.max(0, l.duration || 0), 0)

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useActivities } from '../context/ActivitiesContext'
 import { supabase } from '../config/supabase'
-import { getToday, H, M, esc, timeToMin, durationMins, isBreakActivity } from '../lib/helpers'
+import { getToday, H, M, esc, timeToMin, durationMins, isBreakActivity, fmtSlot12 } from '../lib/helpers'
 import CatIcon from '../components/CatIcon'
 import { detectTeamMode, fetchMyTeams, getTeammateIds, pickPrimaryTeam } from '../lib/team'
 import { Users } from 'lucide-react'
@@ -131,7 +131,7 @@ export default function TeamView({ profile }) {
               textTransform: 'uppercase', letterSpacing: '0.7px', marginBottom: 3,
             }}>Latest</div>
             <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--tx)', overflowWrap: 'anywhere' }}>{esc(last.name)}</div>
-            <div style={{ fontSize: 11, color: 'var(--tx2)', marginTop: 1 }}>{last.slot} · {last.category}</div>
+            <div style={{ fontSize: 11, color: 'var(--tx2)', marginTop: 1 }}>{fmtSlot12(last.slot)} · {last.category}</div>
           </div>
         ) : (
           <div style={{ fontSize: 12, color: 'var(--tx3)', textAlign: 'center', padding: 8 }}>
