@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import useDialogFocus from '../hooks/useDialogFocus'
 import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
-import { formatDate, getSlots, H, M, ROW_COLORS, sortByCreatedAsc, getToday, localDateString, durationMins, parseSlot, timeToMin } from '../lib/helpers'
+import { formatDate, getSlots, H, M, ROW_COLORS, sortByCreatedAsc, getToday, localDateString, durationMins, parseSlot, timeToMin, fmtSlot12 } from '../lib/helpers'
 import { X, Download, Calendar } from 'lucide-react'
 import CatIcon from './CatIcon'
 
@@ -135,8 +135,8 @@ export default function ExportModal({ profile }) {
           const sName = date.split('-').reverse().join('-')
           const ws = wb.addWorksheet(sName)
           const cols = hasDur
-            ? [{ header: 'Time Slot', key: 'slot', width: 18 }, { header: 'Activity', key: 'tasks', width: 46 }, { header: 'Category', key: 'cat', width: 14 }, { header: 'Duration (min)', key: 'dur', width: 16 }, { header: 'Notes', key: 'notes', width: 36 }]
-            : [{ header: 'Time Slot', key: 'slot', width: 18 }, { header: 'Activities', key: 'tasks', width: 46 }, { header: 'Category', key: 'cat', width: 14 }, { header: 'Notes', key: 'notes', width: 36 }]
+            ? [{ header: 'Time Slot', key: 'slot', width: 26 }, { header: 'Activity', key: 'tasks', width: 46 }, { header: 'Category', key: 'cat', width: 14 }, { header: 'Duration (min)', key: 'dur', width: 16 }, { header: 'Notes', key: 'notes', width: 36 }]
+            : [{ header: 'Time Slot', key: 'slot', width: 26 }, { header: 'Activities', key: 'tasks', width: 46 }, { header: 'Category', key: 'cat', width: 14 }, { header: 'Notes', key: 'notes', width: 36 }]
           ws.columns = cols; stHdr(ws, cols)
           let rn = 2
           slots.forEach((slot, si) => {
@@ -146,7 +146,7 @@ export default function ExportModal({ profile }) {
             if (hasDur) {
               sa.forEach(act => {
                 const row = ws.getRow(rn++)
-                row.getCell('slot').value = slot
+                row.getCell('slot').value = fmtSlot12(slot)
                 row.getCell('tasks').value = act.name
                 row.getCell('cat').value = act.category
                 row.getCell('dur').value = durationMins(act)
@@ -158,7 +158,7 @@ export default function ExportModal({ profile }) {
               const tl = sa.map((a, i) => `${i + 1}. ${a.name}${a.notes ? ` (${a.notes})` : ''}`).join('\n')
               const cats = [...new Set(sa.map(a => a.category))].join(', ')
               const row = ws.getRow(rn++)
-              row.getCell('slot').value = slot
+              row.getCell('slot').value = fmtSlot12(slot)
               row.getCell('tasks').value = tl
               row.getCell('cat').value = cats
               row.getCell('notes').value = ''
@@ -170,8 +170,8 @@ export default function ExportModal({ profile }) {
       } else {
         const ws = wb.addWorksheet(`${from} to ${to}`)
         const cols = hasDur
-          ? [{ header: 'Date', key: 'date', width: 14 }, { header: 'Time Slot', key: 'slot', width: 18 }, { header: 'Activity', key: 'tasks', width: 44 }, { header: 'Category', key: 'cat', width: 13 }, { header: 'Duration (min)', key: 'dur', width: 16 }, { header: 'Notes', key: 'notes', width: 34 }]
-          : [{ header: 'Date', key: 'date', width: 14 }, { header: 'Time Slot', key: 'slot', width: 18 }, { header: 'Activities', key: 'tasks', width: 44 }, { header: 'Category', key: 'cat', width: 13 }, { header: 'Notes', key: 'notes', width: 34 }]
+          ? [{ header: 'Date', key: 'date', width: 14 }, { header: 'Time Slot', key: 'slot', width: 26 }, { header: 'Activity', key: 'tasks', width: 44 }, { header: 'Category', key: 'cat', width: 13 }, { header: 'Duration (min)', key: 'dur', width: 16 }, { header: 'Notes', key: 'notes', width: 34 }]
+          : [{ header: 'Date', key: 'date', width: 14 }, { header: 'Time Slot', key: 'slot', width: 26 }, { header: 'Activities', key: 'tasks', width: 44 }, { header: 'Category', key: 'cat', width: 13 }, { header: 'Notes', key: 'notes', width: 34 }]
         ws.columns = cols; stHdr(ws, cols)
         let rn = 2
         for (const date of dates) {
@@ -193,7 +193,7 @@ export default function ExportModal({ profile }) {
               sa.forEach(act => {
                 const row = ws.getRow(rn++)
                 row.getCell('date').value = date
-                row.getCell('slot').value = slot
+                row.getCell('slot').value = fmtSlot12(slot)
                 row.getCell('tasks').value = act.name
                 row.getCell('cat').value = act.category
                 row.getCell('dur').value = durationMins(act)
@@ -206,7 +206,7 @@ export default function ExportModal({ profile }) {
               const cats = [...new Set(sa.map(a => a.category))].join(', ')
               const row = ws.getRow(rn++)
               row.getCell('date').value = date
-              row.getCell('slot').value = slot
+              row.getCell('slot').value = fmtSlot12(slot)
               row.getCell('tasks').value = tl
               row.getCell('cat').value = cats
               row.height = Math.max(18, sa.length * 15)

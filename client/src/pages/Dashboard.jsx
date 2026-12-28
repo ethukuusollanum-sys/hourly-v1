@@ -1,6 +1,6 @@
 import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
-import { getSlots, getBreakSlots, getSlotDuration, getSlotSegments, getToday, localDateString, isBreakActivity, getDaySchedule, H, M, hexToRgba, esc, sortByCreatedAsc, calculateRemainingTime, minToString, parseSlot, timeToMin, durationMins } from '../lib/helpers'
+import { getSlots, getBreakSlots, getSlotDuration, getSlotSegments, getToday, localDateString, isBreakActivity, getDaySchedule, H, M, hexToRgba, esc, sortByCreatedAsc, calculateRemainingTime, parseSlot, timeToMin, durationMins, fmt12, fmtSlot12 } from '../lib/helpers'
 import { supabase } from '../config/supabase'
 import { Pencil, Trash2, Coffee, Clock, Calendar, CircleAlert, ChevronLeft, ChevronRight, CalendarCog, Palmtree, CalendarOff, Sun } from 'lucide-react'
 import { useState, useEffect, useMemo } from 'react'
@@ -160,7 +160,7 @@ export default function Dashboard({ profile, onUpdate }) {
             <div className="ct">{isToday ? "Today's Timeline" : 'Timeline'}</div>
             <div className="cs">
               {schedule.isWorkingDay
-                ? `${slots.length} hour slots${schedule.isOverride ? ` · ${schedule.workStart}–${schedule.workEnd}${schedule.isOvertime ? ' · overtime' : ''}${schedule.lateStart ? ' · late start' : ''}` : ''}`
+                ? `${slots.length} hour slots${schedule.isOverride ? ` · ${fmt12(schedule.workStart)}–${fmt12(schedule.workEnd)}${schedule.isOvertime ? ' · overtime' : ''}${schedule.lateStart ? ' · late start' : ''}` : ''}`
                 : `${dayTypeLabel(schedule.type)} · no tracking`}
             </div>
           </div>
@@ -235,7 +235,7 @@ export default function Dashboard({ profile, onUpdate }) {
                     <div className="edot" style={{ background: getCat(a.category).color }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div className="en">{esc(a.name)}</div>
-                      <div className="eno">{a.slot} · {durationMins(a)}m · {a.category}</div>
+                      <div className="eno">{fmtSlot12(a.slot)} · {durationMins(a)}m · {a.category}</div>
                     </div>
                   </div>
                 ))}
@@ -270,7 +270,7 @@ export default function Dashboard({ profile, onUpdate }) {
               <div key={slot} className={`tlr${isBreak ? ' brk' : ''}`}>
                 <div className="tlt">
                   <span className={`tbg${isn ? ' nw' : ''}`}>
-                    {isn ? '▶ ' : ''}{slot.split(' - ')[0]}
+                    {isn ? '▶ ' : ''}{fmt12(slot.split(' - ')[0])}
                   </span>
                   <div style={{ fontSize: 10.5, fontFamily: 'var(--mo)', color: availMins <= 0 ? 'var(--red)' : 'var(--tx2)', marginTop: 4 }}>
                     {availMins <= 0 ? 'Full' : `${availMins}m free`}
@@ -319,15 +319,15 @@ export default function Dashboard({ profile, onUpdate }) {
                         {allSegs.map((seg, i) => {
                           const pct = ((seg.end - seg.start) / total) * 100
                           if (seg.type === 'available') {
-                            return <div key={`seg-${i}`} style={{ width: `${pct}%`, background: 'var(--bd)', opacity: 0.4 }} title={`Available: ${minToString(seg.start)} - ${minToString(seg.end)} (${seg.end - seg.start}m)`} />
+                            return <div key={`seg-${i}`} style={{ width: `${pct}%`, background: 'var(--bd)', opacity: 0.4 }} title={`Available: ${fmt12(seg.start)} - ${fmt12(seg.end)} (${seg.end - seg.start}m)`} />
                           }
                           const isBreak = seg.type === 'break'
                           const color = isBreak ? 'var(--or)' : 'var(--ac)'
                           const act = seg.activity
                           const label = isBreak ? 'Break' : (act ? act.name : 'Work')
                           const cat = isBreak ? 'Scheduled Break' : (act ? act.category : 'Work')
-                          const startStr = minToString(seg.start)
-                          const endStr = minToString(seg.end)
+                          const startStr = fmt12(seg.start)
+                          const endStr = fmt12(seg.end)
                           const durStr = `${seg.end - seg.start}m`
                           const tip = `${label} (${cat})\n${startStr} → ${endStr}\n${durStr}`
                           return <div key={`seg-${i}`} style={{ width: `${pct}%`, background: color, borderRadius: 0, opacity: isBreak ? 0.7 : 0.85 }} title={tip} />
@@ -353,7 +353,7 @@ export default function Dashboard({ profile, onUpdate }) {
                     const tagBg = hexToRgba(col, 0.12)
                     const tagBd = hexToRgba(col, 0.25)
                     const timeLabel = a.work_start
-                      ? `${a.work_start}→${minToString(timeToMin(a.work_start) + durationMins(a))}`
+                      ? `${fmt12(a.work_start)}→${fmt12(timeToMin(a.work_start) + durationMins(a))}`
                       : null
                     return (
                       <div key={a.id} className="ec">
@@ -409,7 +409,7 @@ export default function Dashboard({ profile, onUpdate }) {
               <div className="edot" style={{ background: getCat(a.category).color }} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="en">{esc(a.name)}</div>
-                <div className="eno">{a.slot} · {durationMins(a)}m · {a.category}</div>
+                <div className="eno">{fmtSlot12(a.slot)} · {durationMins(a)}m · {a.category}</div>
               </div>
               <button className="ib" onClick={() => openEdit(a)} aria-label={`Edit ${a.name}`}><Pencil size={12} /></button>
               <button className="ib del" onClick={() => delActivity(a.id, a.name)} aria-label={`Delete ${a.name}`}><Trash2 size={12} /></button>

@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useActivities } from '../context/ActivitiesContext'
 import { useToast } from '../context/ToastContext'
-import { getSlots, getBreakSlots, getToday, localDateString, isBreakActivity, getDaySchedule, DAYS, H, M, esc, timeToMin, weekStart as wsFn, durationMins } from '../lib/helpers'
+import { getSlots, getBreakSlots, getToday, localDateString, isBreakActivity, getDaySchedule, DAYS, H, M, esc, timeToMin, weekStart as wsFn, durationMins, fmt12, fmtSlot12 } from '../lib/helpers'
 import SummaryCard from '../components/SummaryCard'
 import CatIcon from '../components/CatIcon'
 import { Download, ChevronLeft, ChevronRight, Share2, Calendar, ListChecks, ArrowRight, ChevronDown } from 'lucide-react'
@@ -427,7 +427,7 @@ export default function WeeklyReport({ profile }) {
               {slots.map(slot => (
                 <tr key={slot}>
                   <td style={{ fontSize: '10.5px', fontFamily: 'var(--mo)', color: 'var(--tx3)', paddingRight: 8, whiteSpace: 'nowrap' }}>
-                    {slot.split(' - ')[0]}
+                    {fmt12(slot.split(' - ')[0])}
                   </td>
                   {weekRange.map(d => {
                     const sm = activities.filter(a => a.date === d && a.slot === slot)
@@ -438,7 +438,7 @@ export default function WeeklyReport({ profile }) {
                         <div style={{
                           width: '100%', aspectRatio: 1, borderRadius: 3,
                           background: `color-mix(in srgb, var(--ac) ${Math.round(alpha * 100)}%, transparent)`,
-                        }} title={`${d} ${slot}: ${sm}m`} aria-label={`${d} ${slot}: ${sm} minutes`} />
+                        }} title={`${d} ${fmtSlot12(slot)}: ${sm}m`} aria-label={`${d} ${fmtSlot12(slot)}: ${sm} minutes`} />
                       </td>
                     )
                   })}
